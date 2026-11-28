@@ -42,9 +42,11 @@ class KalmanFilter:
         self.rom = rom
         nz, ny = rom.order, rom.ny
         self.meas = list(measured)
-        self.H = np.zeros((len(self.meas), nz)); self.H[np.arange(len(self.meas)), self.meas] = 1.0
+        self.H = np.zeros((len(self.meas), nz))
+        self.H[np.arange(len(self.meas)), self.meas] = 1.0
         self.R = sigma_meas**2 * np.eye(len(self.meas))
-        self.Q = np.zeros((nz, nz)); self.Q[:ny, :ny] = q_process**2 * np.eye(ny)
+        self.Q = np.zeros((nz, nz))
+        self.Q[:ny, :ny] = q_process**2 * np.eye(ny)
         self.z = np.asarray(z0, float).copy()
         self.P = P0 * np.eye(nz)
 
@@ -79,10 +81,12 @@ def kalman_filter(rom: LinearROM, U: np.ndarray, Y_true: np.ndarray, measured=(0
         y0[:, 2] = y0[:, 1]                           # unmeasured plate: start at the return temperature
         z0 = y0[: rom.d].reshape(-1)
     kf = KalmanFilter(rom, z0, P0=P0, q_process=q_process, sigma_meas=sigma_meas, measured=meas)
-    z_hat = np.zeros((nt, nz)); P_diag = np.zeros((nt, ny))
+    z_hat = np.zeros((nt, nz))
+    P_diag = np.zeros((nt, ny))
     for k in range(nt):
         if k >= rom.d:
             kf.predict(U[k - 1])                      # time-varying A at the previous step's commanded speed
             kf.update(y_meas[k, meas])
-        z_hat[k] = kf.z; P_diag[k] = np.diag(kf.P)[:ny]
+        z_hat[k] = kf.z
+        P_diag[k] = np.diag(kf.P)[:ny]
     return KalmanResult(np.arange(nt) * rom.dt, z_hat, z_hat[:, :ny], y_meas, P_diag)

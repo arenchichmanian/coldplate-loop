@@ -22,7 +22,7 @@ import numpy as np
 from .components import (
     BalancingValve, CurveResistance, MinorLoss, Pipe, Pump, Series,
 )
-from .fluids import Fluid, coolant
+from .fluids import P_ATM_Pa, P_SYSTEM_ABS_Pa, Fluid, coolant
 from .network import Network, Solution
 
 LPM = 1.0 / 60_000.0  # 1 L/min in m3/s
@@ -104,7 +104,7 @@ def build_tcs_loop(cfg: LoopConfig) -> Network:
     if cfg.return_type not in ("direct", "reverse"):
         raise ValueError("return_type must be 'direct' or 'reverse'")
     N = cfg.n_racks
-    net = Network(cfg.fluid, ref_node="R0", ref_pressure=2.0e5 - 1.013e5)  # ~2 bar abs pressurisation
+    net = Network(cfg.fluid, ref_node="R0", ref_pressure=P_SYSTEM_ABS_Pa - P_ATM_Pa)  # gauge pressure of the ~2 bar abs pressurisation
 
     hx = CurveResistance.from_rated(
         "CDU HX primary", cfg.hx_rated_flow_Lpm * LPM, cfg.hx_rated_dp_kPa * 1e3, cfg.hx_exponent)
@@ -148,7 +148,7 @@ def rack_flows_Lpm(sol: Solution, n_racks: int) -> np.ndarray:
     return np.array([sol.flow_Lpm(f"rack{i}") for i in range(1, n_racks + 1)])
 
 
-def system_curve(net: Network, Q_Lpm, ) -> np.ndarray:
+def system_curve(net: Network, Q_Lpm) -> np.ndarray:
     """Pressure the pump must add (Pa) to push each total flow through the loop.
 
     The pump edge is replaced by a fixed-flow edge; the pressure difference it

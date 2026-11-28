@@ -71,7 +71,8 @@ def generate_training_data(m: LoopTransient, n_runs: int = 12, t_end: float = 24
     for _ in range(n_runs):
         sched = random_schedule(rng, t_end, m.N, hold=hold)
         U, Y, res = simulate_open_loop(m, sched, t_end, dt, y0)
-        runs.append((U, Y)); y0 = res.y_final
+        runs.append((U, Y))
+        y0 = res.y_final
     return runs
 
 
@@ -131,7 +132,8 @@ class LinearROM:
     def predict(self, U: np.ndarray, Y_init: np.ndarray) -> np.ndarray:
         """Roll the model forward over inputs U (nt x nu) from the first d measured outputs Y_init (d x ny)."""
         nt = U.shape[0]
-        Y = np.empty((nt, self.ny)); Y[: self.d] = Y_init[: self.d]
+        Y = np.empty((nt, self.ny))
+        Y[: self.d] = Y_init[: self.d]
         z = _delay_embed(Y[: self.d], self.d)[0]
         for k in range(self.d - 1, nt - 1):
             z = self.step(z, U[k])
@@ -151,12 +153,19 @@ def fit_rom(runs, d: int = 5, dt: float = 1.0, ridge: float = 1e-6, bilinear: bo
     X, T = np.vstack(X), np.vstack(T)
     nu = runs[0][0].shape[1]
     # ridge-regularised normal equations (mean-centred inputs for conditioning)
-    mu = X[:, :-1].mean(axis=0); Xc = X.copy(); Xc[:, :-1] -= mu
+    mu = X[:, :-1].mean(axis=0)
+    Xc = X.copy()
+    Xc[:, :-1] -= mu
     W = np.linalg.solve(Xc.T @ Xc + ridge * np.eye(X.shape[1]), Xc.T @ T)
-    W_top = W[:-1]; c_top = W[-1] - mu @ W_top
+    W_top = W[:-1]
+    c_top = W[-1] - mu @ W_top
     nz = ny * d
-    A = np.zeros((nz, nz)); B = np.zeros((nz, nu)); c = np.zeros(nz)
-    A[:ny] = W_top[:nz].T; B[:ny] = W_top[nz:nz + nu].T; c[:ny] = c_top
+    A = np.zeros((nz, nz))
+    B = np.zeros((nz, nu))
+    c = np.zeros(nz)
+    A[:ny] = W_top[:nz].T
+    B[:ny] = W_top[nz:nz + nu].T
+    c[:ny] = c_top
     A[ny:, :-ny] = np.eye(nz - ny)                  # shift register for the delayed outputs
     Nb = W_top[nz + nu:].T if bilinear else None
     return LinearROM(A, B, c, d, dt, ny, Nb)
