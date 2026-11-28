@@ -47,7 +47,8 @@ class MPCConfig:
 
 def _rollout(rom: LinearROM, z0: np.ndarray, U: np.ndarray) -> np.ndarray:
     """Outputs for steps 1..T from state z0 and inputs U (T x 3)."""
-    z = z0.copy(); out = np.empty((U.shape[0], rom.ny))
+    z = z0.copy()
+    out = np.empty((U.shape[0], rom.ny))
     for k in range(U.shape[0]):
         z = rom.step(z, U[k])
         out[k] = z[: rom.ny]

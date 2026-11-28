@@ -214,7 +214,8 @@ class LoopTransient:
 
     def node_temperatures(self, Qe, T_edge_out, T_cdu):
         """Flow-weighted mix of arriving edges at every node; S0 is the CDU outlet."""
-        num = np.zeros(len(self.nodes)); den = np.zeros(len(self.nodes))
+        num = np.zeros(len(self.nodes))
+        den = np.zeros(len(self.nodes))
         pos = Qe > 0
         np.add.at(num, self.e_to[pos], Qe[pos] * T_edge_out[pos])
         np.add.at(den, self.e_to[pos], Qe[pos])
@@ -288,8 +289,11 @@ class LoopTransient:
         s, T_cdu, T_cell, T_ro, T_pl, _ = self.unpack(y)
         tab = self.tables[u.table]
         Qe, dp_pump = tab(s)
-        Q_tot = Qe[self.pump_idx]; q_rack = Qe[self.rack_idx]
-        T_edge_out = np.full(len(self.edges), T_cdu); T_edge_out[self.cell_idx] = T_cell; T_edge_out[self.rack_idx] = T_ro
+        Q_tot = Qe[self.pump_idx]
+        q_rack = Qe[self.rack_idx]
+        T_edge_out = np.full(len(self.edges), T_cdu)
+        T_edge_out[self.cell_idx] = T_cell
+        T_edge_out[self.rack_idx] = T_ro
         T_node = self.node_temperatures(Qe, T_edge_out, T_cdu)
         T_r0 = T_node[self.node_of["R0"]]
         if np.isnan(T_r0):
@@ -326,7 +330,8 @@ class LoopTransient:
             if not sol.success:
                 raise RuntimeError(sol.message)
             for k in range(sol.t.size):
-                rows.append(self.outputs(sol.t[k], sol.y[:, k], u)); ts.append(sol.t[k])
+                rows.append(self.outputs(sol.t[k], sol.y[:, k], u))
+                ts.append(sol.t[k])
             y = sol.y[:, -1]
         get = lambda k: np.array([r[k] for r in rows])
         st = get("stored_J")

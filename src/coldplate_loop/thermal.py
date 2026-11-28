@@ -60,7 +60,8 @@ class ThermalConfig:
         if isinstance(self.rack_power_kW, (int, float)):
             return np.full(n, float(self.rack_power_kW) * 1e3)
         p = np.asarray(self.rack_power_kW, dtype=float) * 1e3
-        assert len(p) == n
+        if len(p) != n:
+            raise ValueError(f"rack_power_kW has {len(p)} entries, expected one per rack ({n})")
         return p
 
 

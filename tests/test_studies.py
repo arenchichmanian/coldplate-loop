@@ -5,7 +5,7 @@ import pytest
 
 from coldplate_loop import published as pub
 from coldplate_loop.studies import (
-    CDU_MAX_kW, CDU_RATING_kW, SUPPLY_LIMIT_C, blocked_branch, bracketed_root, cdu_capacity_kW, facility_sweep,
+    CDU_MAX_kW, CDU_RATED_POINT_kW, SUPPLY_LIMIT_C, blocked_branch, bracketed_root, cdu_capacity_kW, facility_sweep,
     load_sweep, max_facility_temperature, pump_ceiling_sweep, required_speed_curve,
 )
 
@@ -28,7 +28,7 @@ def test_load_sweep_passes_the_cdu_rated_point_between_130_and_140kW():
     """1368 kW is the duty at a 4 K approach (a reference point, not a limit, issue #13)."""
     below = load_sweep([130.0])[0]["duty_kW"]
     above = load_sweep([140.0])[0]["duty_kW"]
-    assert below < CDU_RATING_kW < above
+    assert below < CDU_RATED_POINT_kW < above
 
 
 def test_facility_sweep_supply_and_speed_rise_with_facility_temperature():

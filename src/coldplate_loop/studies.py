@@ -32,7 +32,6 @@ from .thermal import solve_thermal
 PLATES = ("Cu_diamond_pin", "CuW_diamond_pin")
 SUPPLY_LIMIT_C = pub.LENOVO_GB300["max_inlet_C"]
 CDU_RATED_POINT_kW = pub.XDU1350["nominal"]["capacity_kW"]   # 1368 kW at 4 K approach: a reference, not a limit
-CDU_RATING_kW = CDU_RATED_POINT_kW                              # old name, kept for scripts
 CDU_MAX_kW = pub.XDU1350["maximum"]["capacity_kW"]              # 2912 kW: the published ceiling
 
 

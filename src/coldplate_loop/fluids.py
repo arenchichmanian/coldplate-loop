@@ -15,6 +15,9 @@ from CoolProp.CoolProp import PropsSI
 PG25 = "INCOMP::MPG[0.25]"  # propylene glycol / water, 25 % by mass (common TCS coolant)
 WATER = "Water"
 
+P_SYSTEM_ABS_Pa = 2.0e5   # loop pressurisation, absolute (~2 bar abs)
+P_ATM_Pa = 1.013e5        # atmospheric pressure
+
 
 @dataclass(frozen=True)
 class Fluid:
@@ -31,7 +34,7 @@ class Fluid:
         return self.mu / self.rho
 
 
-def coolant(fluid: str = PG25, T_C: float = 35.0, p_Pa: float = 2.0e5) -> Fluid:
+def coolant(fluid: str = PG25, T_C: float = 35.0, p_Pa: float = P_SYSTEM_ABS_Pa) -> Fluid:
     """Return coolant properties at temperature T_C (deg C) and absolute pressure p_Pa."""
     T = T_C + 273.15
 

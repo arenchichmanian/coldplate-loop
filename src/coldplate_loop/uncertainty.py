@@ -56,7 +56,8 @@ def evaluate(p: dict) -> dict:
                  UA_kW_per_K=th.UA_kW_per_K * p["UA_factor"],
                  rack_power_kW=pub.LENOVO_GB300["tdp_kW"] * p["liquid_fraction"],
                  R_cond=R_TIM, R_conv_ref=p["R_out_ref"] - R_TIM, R_flow_exponent=p["R_flow_exponent"])
-    c = solve_controlled(cfg, th); r = c.thermal
+    c = solve_controlled(cfg, th)
+    r = c.thermal
     # max facility temperature with these parameters: same limits and binding logic as the headline study
     T_max, binding, pump_limited_at_max = facility_limit(cfg, th, xtol=0.05)
     return dict(T_fws_max=T_max, cdu_binding=float(binding == "CDU maximum"),

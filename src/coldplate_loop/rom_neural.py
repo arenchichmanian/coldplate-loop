@@ -72,7 +72,8 @@ class NeuralODEROM(nn.Module):
         Us = torch.tensor(self.u_scaler(U), dtype=torch.float32)
         Yh = torch.tensor(self.y_scaler(Y_init[: self.d]), dtype=torch.float32)[None]
         x = self.encode(Yh)
-        Y = np.empty((U.shape[0], self.ny)); Y[: self.d] = Y_init[: self.d]
+        Y = np.empty((U.shape[0], self.ny))
+        Y[: self.d] = Y_init[: self.d]
         ys = self.rollout(x, Us[None, self.d - 1: -1])[0].numpy()
         Y[self.d:] = self.y_scaler.inv(ys)
         return Y
@@ -80,8 +81,10 @@ class NeuralODEROM(nn.Module):
 
 def train_neural_rom(runs, d: int = 5, n_latent: int = 8, hidden: int = 48, window: int = 90, epochs: int = 60,
                      batch: int = 256, lr: float = 3e-3, seed: int = 0, verbose: bool = False) -> NeuralODEROM:
-    torch.manual_seed(seed); rng = np.random.default_rng(seed)
-    U_all = np.vstack([U for U, _ in runs]); Y_all = np.vstack([Y for _, Y in runs])
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    U_all = np.vstack([U for U, _ in runs])
+    Y_all = np.vstack([Y for _, Y in runs])
     model = NeuralODEROM(Y_all.shape[1], U_all.shape[1], n_latent, d, hidden)
     model.u_scaler, model.y_scaler = Scaler.fit(U_all), Scaler.fit(Y_all)
     # build windows: history (d) + rollout (window) from every run
@@ -89,7 +92,9 @@ def train_neural_rom(runs, d: int = 5, n_latent: int = 8, hidden: int = 48, wind
     for U, Y in runs:
         Us, Ys = model.u_scaler(U), model.y_scaler(Y)
         for k0 in range(d, U.shape[0] - window, 5):
-            H.append(Ys[k0 - d: k0]); Uw.append(Us[k0 - 1: k0 - 1 + window]); Yw.append(Ys[k0: k0 + window])
+            H.append(Ys[k0 - d: k0])
+            Uw.append(Us[k0 - 1: k0 - 1 + window])
+            Yw.append(Ys[k0: k0 + window])
     H, Uw, Yw = (torch.tensor(np.array(a), dtype=torch.float32) for a in (H, Uw, Yw))
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs)
@@ -101,9 +106,11 @@ def train_neural_rom(runs, d: int = 5, n_latent: int = 8, hidden: int = 48, wind
             idx = perm[i: i + batch]
             x0 = model.encode(H[idx])
             loss = ((model.rollout(x0, Uw[idx]) - Yw[idx]) ** 2).mean()
-            opt.zero_grad(); loss.backward()
+            opt.zero_grad()
+            loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step(); tot += loss.item() * idx.numel()
+            opt.step()
+            tot += loss.item() * idx.numel()
         sched.step()
         if verbose and (ep % 10 == 0 or ep == epochs - 1):
             print(f"  epoch {ep:3d}  train mse (scaled) {tot / n:.5f}")
