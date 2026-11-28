@@ -21,6 +21,7 @@ def test_baseline_converges_and_reports_it(configs):
     assert c.thermal.T_sup == pytest.approx(33.014, abs=0.01)          # unchanged by the new iteration scheme
 
 
+@pytest.mark.slow
 def test_high_load_converges_quickly(configs):
     """300 kW/rack used to stop at max_iter (40) unconverged; the secant step needs a handful."""
     cfg, th = configs
@@ -29,6 +30,7 @@ def test_high_load_converges_quickly(configs):
     assert c.thermal.T_sup == pytest.approx(39.83, abs=0.02)
 
 
+@pytest.mark.slow
 def test_past_the_end_of_the_lenovo_table_converges_by_bracketing(configs):
     """At 400 kW/rack the fixed point (52.3 C) lies beyond the 45 C kink of the flow table, where the secant
     overshoots; the bracketed fallback must still find it."""

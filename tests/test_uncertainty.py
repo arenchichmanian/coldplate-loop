@@ -6,6 +6,8 @@ from coldplate_loop import published as pub
 from coldplate_loop.studies import max_facility_temperature
 from coldplate_loop.uncertainty import evaluate, sample_parameters
 
+pytestmark = pytest.mark.slow   # module fixture / every test runs full-model solves
+
 
 def test_sample_and_evaluate_one():
     ps = sample_parameters(3, seed=4)

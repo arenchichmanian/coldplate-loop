@@ -27,6 +27,7 @@ def test_energy_is_conserved_through_a_load_step():
     assert abs(r.stored_J[-1] - net_in) < 0.01 * np.trapezoid(r.P_it_W, r.t)
 
 
+@pytest.mark.slow
 def test_load_step_ends_at_the_steady_states():
     st, m, r = load_step(controller="lenovo", lo=0.3, t_up=60.0, t_down=900.0, t_end=1800.0)
     cfg, th = datasheet_configs("Cu_diamond_pin")
@@ -40,6 +41,7 @@ def test_load_step_ends_at_the_steady_states():
     assert np.all(np.diff(r.T_ret[i:j]) > -1e-6)                # return rises monotonically after the step up
 
 
+@pytest.mark.slow
 def test_facility_step_matches_steady_model_at_new_temperature():
     st, m, r = facility_step(dT=6.0, t_end=1800.0)
     cfg, th = datasheet_configs("Cu_diamond_pin")
@@ -69,6 +71,7 @@ def test_pump_trip_flow_decays_and_plates_heat():
     assert np.isnan(r.T_ret[-1])                                  # undefined with no flow, reported as such
 
 
+@pytest.mark.slow
 def test_return_pi_without_floor_overshoots_and_floor_removes_it():
     _, _, r_nofloor = load_step(controller="return_pi", pi_floor_lenovo=False, t_end=1200.0)
     _, _, r_floor = load_step(controller="return_pi", pi_floor_lenovo=True, t_end=1200.0)
@@ -77,6 +80,7 @@ def test_return_pi_without_floor_overshoots_and_floor_removes_it():
     assert r_floor.T_plate[i:j].max() < 82.0
 
 
+@pytest.mark.slow
 def test_throttling_caps_plate_and_delivered_power():
     st, m, r = blocked_rack(rack=4, t_block=60.0, t_end=360.0, throttle=True)
     assert r.T_plate[:, 3].max() < 120.0                          # held near the assumed 90-100 C band

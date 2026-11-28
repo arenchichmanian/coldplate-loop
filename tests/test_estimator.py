@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import numpy as np
+import pytest
 
 from coldplate_loop.control import solve_controlled
 from coldplate_loop.estimator import kalman_filter
@@ -11,6 +12,7 @@ from coldplate_loop.scenarios import setup
 from coldplate_loop.transient import LoopTransient, TransientConfig
 
 
+@pytest.mark.slow
 def test_kalman_filter_corrects_plant_mismatch():
     cfg, th, st, m = setup(controller="fixed")
     runs = generate_training_data(m, n_runs=6, t_end=1800.0, seed=1)

@@ -69,6 +69,7 @@ def test_pinfin_calibration_and_flow_dependence():
     assert -0.45 < n < -0.15                                       # between laminar-channel (0) and turbulent (-0.8)
 
 
+@pytest.mark.slow
 def test_three_plate_sources_order_sensibly():
     chips = {}
     for src in ("literature", "channel", "pinfin"):

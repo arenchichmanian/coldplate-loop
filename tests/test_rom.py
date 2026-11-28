@@ -7,6 +7,8 @@ from coldplate_loop.rom import errors, fit_rom, generate_training_data, random_s
 from coldplate_loop.scenarios import setup
 from coldplate_loop.transient import Inputs
 
+pytestmark = pytest.mark.slow   # module fixture / every test runs full-model solves
+
 
 @pytest.fixture(scope="module")
 def model():

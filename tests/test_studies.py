@@ -12,6 +12,7 @@ from coldplate_loop.studies import (
 col = lambda rows, k: np.array([r[k] for r in rows])
 
 
+@pytest.mark.slow
 def test_load_sweep_trends_and_energy_balance():
     P = [40.0, 80.0, 120.0]
     rows = load_sweep(P)
@@ -31,6 +32,7 @@ def test_load_sweep_passes_the_cdu_rated_point_between_130_and_140kW():
     assert below < CDU_RATED_POINT_kW < above
 
 
+@pytest.mark.slow
 def test_facility_sweep_supply_and_speed_rise_with_facility_temperature():
     rows = facility_sweep([30.0, 36.0, 40.0])
     assert np.all(np.diff(col(rows, "T_sup")) > 0)
@@ -39,6 +41,7 @@ def test_facility_sweep_supply_and_speed_rise_with_facility_temperature():
     assert np.all(col(rows, "shortfall_pct") < 0.5)
 
 
+@pytest.mark.slow
 def test_max_facility_temperature_and_sensitivities():
     base, binding = max_facility_temperature("Cu_diamond_pin")
     assert binding == "supply 45 C"
@@ -57,6 +60,7 @@ def test_required_pump_speed_curve():
     assert np.all(np.diff(s) > 0) and s[-1] < 1.0 and np.all(col(rows, "feasible") == 1)
 
 
+@pytest.mark.slow
 def test_pump_ceiling_sweep_flow_shortfall_and_temperature():
     rows = pump_ceiling_sweep([1.0, 0.7, 0.5, 0.4])
     short = col(rows, "shortfall_pct")
@@ -85,6 +89,7 @@ def test_bracketed_root_reports_instead_of_raising():
     assert bracketed_root(lambda x: 5.0 - x, 0.0, 2.0) == (2.0, "never binds")
 
 
+@pytest.mark.slow
 def test_overloaded_loop_reports_infeasible_instead_of_crashing():
     T, binding = max_facility_temperature("Cu_diamond_pin", n_racks=30)
     assert binding == "infeasible" and np.isnan(T)
@@ -92,13 +97,14 @@ def test_overloaded_loop_reports_infeasible_instead_of_crashing():
     assert binding20 == "supply 45 C" and 20.0 < T20 < 35.0
 
 
+@pytest.mark.slow
 def test_cdu_capacity_falls_with_facility_temperature_and_respects_published_maximum():
     """Issue #13: the capacity is derived per facility temperature, not a flat 1368 kW."""
-    cap = {T: cdu_capacity_kW(T) for T in (32.0, 36.0, 38.8)}
+    T_max, _ = max_facility_temperature("Cu_diamond_pin")       # ~38.8 C
+    assert 38.0 < T_max < 39.5
+    cap = {T: cdu_capacity_kW(T) for T in (32.0, 36.0, T_max)}
     assert cap[32.0][1] == "CDU maximum" and cap[32.0][0] == pytest.approx(CDU_MAX_kW, rel=0.01)
-    assert cap[36.0][1] == "supply 45 C" and cap[38.8][1] == "supply 45 C"
-    assert cap[32.0][0] > cap[36.0][0] > cap[38.8][0]
-    # consistency with the facility-temperature study: at its limit (38.8 C) the capacity equals the actual load
-    T_max, _ = max_facility_temperature("Cu_diamond_pin")
-    cap_at_limit, _ = cdu_capacity_kW(T_max)
-    assert cap_at_limit == pytest.approx(10 * pub.LENOVO_GB300["tdp_kW"] * pub.LENOVO_GB300["liquid_fraction"], rel=0.01)
+    assert cap[36.0][1] == "supply 45 C" and cap[T_max][1] == "supply 45 C"
+    assert cap[32.0][0] > cap[36.0][0] > cap[T_max][0]
+    # consistency with the facility-temperature study: at its limit the capacity equals the actual load
+    assert cap[T_max][0] == pytest.approx(10 * pub.LENOVO_GB300["tdp_kW"] * pub.LENOVO_GB300["liquid_fraction"], rel=0.01)

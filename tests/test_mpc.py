@@ -1,12 +1,14 @@
 """MPC: respects the ROM validity range and the vendor flow floor, holds the supply limit on a facility step."""
 
 import numpy as np
+import pytest
 
 from coldplate_loop.mpc import MPCConfig, closed_loop
 from coldplate_loop.rom import fit_rom, generate_training_data
 from coldplate_loop.scenarios import setup
 
 
+@pytest.mark.slow
 def test_mpc_closed_loop_facility_step():
     cfg, th, st, m = setup(controller="fixed")
     runs = generate_training_data(m, n_runs=6, t_end=1800.0, seed=1)

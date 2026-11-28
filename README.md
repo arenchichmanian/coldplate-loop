@@ -28,7 +28,9 @@ everything else stays assumed and is labelled. Nothing here is a claim about a s
 
 ```bash
 pip install -e ".[dev]"
-pytest                             # 84 tests: hand-calc, energy balances, published-data checks, cold plates, studies, transients, ROMs, estimator, MPC (~6 min)
+pytest                             # 59 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients (~40 s)
+pytest -m slow                     # 25 slow tests: studies, Monte Carlo, ROMs, estimator, MPC (~8 min)
+pytest -m ""                       # all 84 tests
 python scripts/run_hydraulics.py   # operating points, writes results/*.png
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
