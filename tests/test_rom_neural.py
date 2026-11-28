@@ -1,11 +1,14 @@
 """Neural-ODE ROM: trains (short run) to a usable accuracy on held-out data; same interface as the linear ROM."""
 
+import pytest
 import numpy as np
 import torch
 
 from coldplate_loop.rom import errors, generate_training_data, random_schedule, simulate_open_loop
 from coldplate_loop.rom_neural import train_neural_rom
 from coldplate_loop.scenarios import setup
+
+pytestmark = pytest.mark.slow   # module fixture / every test runs full-model solves
 
 
 def test_neural_rom_trains_and_generalises():

@@ -18,3 +18,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Plain `pytest` skips the slow full-model tests. `pytest -m slow` runs only those; `pytest -m ""` runs everything.
+addopts = ["-m", "not slow"]
+markers = ["slow: runs many full-model solves or transient simulations (seconds to minutes each)"]

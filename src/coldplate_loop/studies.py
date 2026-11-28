@@ -20,6 +20,7 @@ the tested flow range); no chip limit is applied.
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import cache
 
 import numpy as np
 from scipy.optimize import brentq
@@ -110,6 +111,7 @@ def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0) -> tuple[fl
     pump_limited is evaluated at T_fws_max. Used by max_facility_temperature and the Monte Carlo
     (uncertainty.evaluate) so both report the same quantity (issue #4).
     """
+    @cache   # the bracket check and brentq evaluate the same endpoints, and the root is solved again below
     def solve(T):
         return solve_controlled(cfg, replace(th, T_fws_in=T))
 
@@ -134,6 +136,7 @@ def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: flo
     th = replace(th, T_fws_in=float(T_fws_C))
     n_live = cfg.n_racks - len(set(cfg.blocked_racks))
 
+    @cache   # the bracket check and brentq evaluate the same endpoints, and the root is solved again below
     def solve(P):
         return solve_controlled(cfg, replace(th, rack_power_kW=P))
 
