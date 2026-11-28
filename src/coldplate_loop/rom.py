@@ -81,13 +81,15 @@ def _delay_embed(Y: np.ndarray, d: int) -> np.ndarray:
     return np.column_stack([Y[d - 1 - j: Y.shape[0] - j] for j in range(d)])
 
 
-def _features(z: np.ndarray, u: np.ndarray, ny: int, bilinear: bool) -> np.ndarray:
-    """Regressor vector: [z, u, (s*y_k, P/s), 1]. The bilinear terms follow the physics:
-    every balance has (flow x temperature) products and the rack dT is proportional to P/flow."""
+def _features(Z: np.ndarray, U: np.ndarray, ny: int, bilinear: bool) -> np.ndarray:
+    """Regressor rows [z, u, (s*y_k, P/s), 1], one per row of Z (n x nz) and U (n x nu).
+    The bilinear terms follow the physics: every balance has (flow x temperature) products and
+    the rack dT is proportional to P/flow."""
+    ones = np.ones((Z.shape[0], 1))
     if not bilinear:
-        return np.concatenate([z, u, [1.0]])
-    s_ = u[2]
-    return np.concatenate([z, u, s_ * z[:ny], [u[0] / max(s_, SPEED_GUARD)], [1.0]])
+        return np.hstack([Z, U, ones])
+    s_ = U[:, 2:3]
+    return np.hstack([Z, U, s_ * Z[:, :ny], U[:, 0:1] / np.maximum(s_, SPEED_GUARD), ones])
 
 
 @dataclass
@@ -147,8 +149,8 @@ def fit_rom(runs, d: int = 5, dt: float = 1.0, ridge: float = 1e-6, bilinear: bo
     ny = runs[0][1].shape[1]
     for U, Y in runs:
         Z = _delay_embed(Y, d)                      # rows k = d-1 ... nt-1
-        Uk = U[d - 1:]
-        X.append(np.array([_features(Z[k], Uk[k], ny, bilinear) for k in range(Z.shape[0] - 1)]))
+        n = Z.shape[0] - 1                          # last row has no next output
+        X.append(_features(Z[:n], U[d - 1: d - 1 + n], ny, bilinear))
         T.append(Z[1:, :ny])                         # next output
     X, T = np.vstack(X), np.vstack(T)
     nu = runs[0][0].shape[1]
