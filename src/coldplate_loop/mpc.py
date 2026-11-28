@@ -26,7 +26,7 @@ from scipy.optimize import minimize
 from .calibration import required_rack_flow_Lpm
 from .estimator import KalmanFilter
 from .loop import LPM
-from .rom import LinearROM
+from .rom import SPEED_GUARD, LinearROM
 from .transient import Inputs, LoopTransient
 
 
@@ -46,13 +46,22 @@ class MPCConfig:
 
 
 def _rollout(rom: LinearROM, z0: np.ndarray, U: np.ndarray) -> np.ndarray:
-    """Outputs for steps 1..T from state z0 and inputs U (T x 3)."""
-    z = z0.copy()
-    out = np.empty((U.shape[0], rom.ny))
+    """States z_0..z_T from state z0 and inputs U (T x 3); the outputs at steps 1..T are Z[1:, :ny]."""
+    Z = np.empty((U.shape[0] + 1, rom.order))
+    Z[0] = z0
     for k in range(U.shape[0]):
-        z = rom.step(z, U[k])
-        out[k] = z[: rom.ny]
-    return out
+        Z[k + 1] = rom.step(Z[k], U[k])
+    return Z
+
+
+def _speed_sensitivities(rom: LinearROM, Z: np.ndarray, U: np.ndarray) -> np.ndarray:
+    """dz_{k+1}/ds_k for each step k (T x nz), from z_{k+1} = (A + Nb_y s_k) z_k + B u_k + c + Nb_P P_k/s_k."""
+    dz = np.tile(rom.B[:, 2], (U.shape[0], 1))
+    if rom.Nb is not None:
+        ny, s, P = rom.ny, U[:, 2], U[:, 0]
+        dPs = np.where(s > SPEED_GUARD, -P / np.maximum(s, SPEED_GUARD) ** 2, 0.0)   # flat below the guard
+        dz[:, :ny] += Z[:-1, :ny] @ rom.Nb[:, :ny].T + np.outer(dPs, rom.Nb[:, ny])
+    return dz
 
 
 class MPC:
@@ -60,6 +69,43 @@ class MPC:
         self.rom, self.cfg = rom, cfg
         self.n_blocks = cfg.horizon // cfg.block
         self.prev = None
+
+    def cost_and_grad(self, sb: np.ndarray, z0: np.ndarray, s_prev: float, P_frac: float,
+                      T_fws: float) -> tuple[float, np.ndarray]:
+        """Cost of the block speeds sb and its exact gradient.
+
+        The gradient comes from one backward (adjoint) pass through the ROM, so it costs about one
+        extra rollout, where finite differences would cost n_blocks extra rollouts.
+        """
+        c, rom = self.cfg, self.rom
+        T = self.n_blocks * c.block
+        U = np.column_stack([np.full(T, P_frac), np.full(T, T_fws), np.repeat(sb, c.block)])
+        Z = _rollout(rom, z0, U)
+        Y = Z[1:, : rom.ny]
+        e_ret = Y[:, 1] - c.T_set
+        v_sup = np.maximum(Y[:, 0] - c.T_sup_max, 0.0)
+        v_plate = np.maximum(Y[:, 2] - c.T_plate_max, 0.0)
+        ds = np.diff(np.concatenate([[s_prev], sb]))
+        J = c.w_ret * e_ret @ e_ret + c.w_u * ds @ ds + c.w_con * (v_sup @ v_sup + v_plate @ v_plate)
+
+        # dJ/dy at steps 1..T
+        gY = np.zeros_like(Y)
+        gY[:, 0] = 2.0 * c.w_con * v_sup
+        gY[:, 1] = 2.0 * c.w_ret * e_ret
+        gY[:, 2] = 2.0 * c.w_con * v_plate
+        # adjoint: lam = dJ/dz_{k+1}, carried back through z_{k+1} = A_eff(s_k) z_k + forcing(u_k)
+        dz_ds = _speed_sensitivities(rom, Z, U)
+        g_step = np.empty(T)
+        lam = np.zeros(rom.order)
+        for k in range(T - 1, -1, -1):
+            lam[: rom.ny] += gY[k]
+            g_step[k] = lam @ dz_ds[k]
+            lam = rom.A_eff(U[k, 2]).T @ lam
+        grad = g_step.reshape(self.n_blocks, c.block).sum(axis=1)
+        # speed-change penalty: ds_i = sb_i - sb_{i-1}
+        grad += 2.0 * c.w_u * ds
+        grad[:-1] -= 2.0 * c.w_u * ds[1:]
+        return float(J), grad
 
     def plan(self, z0: np.ndarray, s_prev: float, P_frac: float, T_fws: float, s_floor: float = 0.0) -> float:
         c, rom = self.cfg, self.rom
@@ -69,20 +115,10 @@ class MPC:
         lo = max(c.s_min, s_floor)
         hi = max(c.s_max, lo)
 
-        def cost(sb):
-            s_seq = np.repeat(sb, c.block)
-            U = np.column_stack([np.full(T, P_frac), np.full(T, T_fws), s_seq])
-            Y = _rollout(rom, z0, U)
-            J = c.w_ret * np.sum((Y[:, 1] - c.T_set) ** 2)
-            J += c.w_u * (np.sum(np.diff(np.concatenate([[s_prev], sb])) ** 2))
-            J += c.w_con * np.sum(np.maximum(Y[:, 0] - c.T_sup_max, 0.0) ** 2)
-            J += c.w_con * np.sum(np.maximum(Y[:, 2] - c.T_plate_max, 0.0) ** 2)
-            return J
-
         x0 = np.full(self.n_blocks, s_prev) if self.prev is None else np.append(self.prev[1:], self.prev[-1])
         x0 = np.clip(x0, lo, hi)
-        res = minimize(cost, x0, method="L-BFGS-B", bounds=[(lo, hi)] * self.n_blocks,
-                       options={"maxiter": 40, "ftol": 1e-9})
+        res = minimize(self.cost_and_grad, x0, args=(z0, s_prev, P_frac, T_fws), jac=True, method="L-BFGS-B",
+                       bounds=[(lo, hi)] * self.n_blocks, options={"maxiter": 40, "ftol": 1e-9})
         self.prev = res.x
         return float(res.x[0])
 
