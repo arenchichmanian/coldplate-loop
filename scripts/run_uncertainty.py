@@ -59,4 +59,4 @@ for a in axes:
 fig.suptitle(f"Monte Carlo over assumed parameters, {N} samples (ranges in README)", fontsize=10)
 fig.tight_layout()
 fig.savefig(OUT / "uncertainty.png", dpi=160)
-print("wrote", OUT)
+print("wrote results/uncertainty.csv and results/uncertainty.png")   # relative: the log is committed
