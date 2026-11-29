@@ -344,7 +344,7 @@ The facility-water limit is driven almost entirely by the unpublished facility-s
 
 ## Assumptions (hydraulic step)
 
-1. Incompressible, steady, single-phase flow. Isothermal at one temperature (35 °C); fluid properties from CoolProp, PG25 = `INCOMP::MPG[0.25]` at 2 bar abs. Real supply/return legs differ by ~10 K, which changes viscosity by ~10 %; the thermal step will evaluate properties per leg.
+1. Incompressible, steady, single-phase flow. Isothermal at one temperature (35 °C); fluid properties from CoolProp, PG25 = `INCOMP::MPG[0.25]` at 2 bar abs. Real supply/return legs differ by ~10 K, which changes viscosity by ~10 %. That difference is not modelled anywhere: the thermal and controlled solves re-evaluate the properties at one loop temperature (the mean, or supply + 8 °C in the pump-speed search) instead of per leg.
 2. Header ID 156.1 mm (DN150 sch10), 2 m between rack take-offs, one K = 0.5 tee loss per segment (assumed). No elevation changes.
 3. Rack branch: 3 m hose ID 38.1 mm, K = 4 for fittings, K = 2 for rack manifold, QD pair 20 kPa at 150 L/min.
 4. Cold plate: 35 kPa at 4 L/min per plate, exponent 1.8, 36 plates per rack in parallel with identical flow split. Dp-flow curves are used as given with no viscosity correction.
@@ -352,7 +352,8 @@ The facility-water limit is driven almost entirely by the unpublished facility-s
 6. Pump curve through (0, 380), (750, 335), (1500, 250), (2250, 100) L/min–kPa, quadratic fit. Not from a vendor.
 7. Pressurisation point (expansion vessel) at pump suction, 2 bar abs.
 8. Blocked branch modelled as zero flow; a stopped pump is a quadratic resistance (no check valve).
-9. Thermal: CDU plate HX is counterflow with UA = 170 kW/K (assumed); facility water 30 °C, 1800 L/min; pump shaft power (hydraulic power / 0.60) heats the fluid upstream of the HX; headers and hoses are adiabatic; the 36 plates in a rack share flow and load equally; chip temperature uses the plate-outlet coolant temperature (conservative); R_cond = 0.006 K/W, R_conv,ref = 0.008 K/W at 4 L/min per plate; case limit 85 °C is a placeholder. The coolant is liquid single-phase PG25 throughout.
+9. Thermal, **illustrative default case** (`ThermalConfig()` / `LoopConfig()` defaults, used by `run_thermal.py` and the *Thermal results* section; the studies and everything after them use the datasheet-calibrated case instead, see below): CDU plate HX is counterflow with UA = 170 kW/K (assumed); facility water 30 °C, 1800 L/min; pump shaft power (hydraulic power / 0.60) heats the fluid upstream of the HX; headers and hoses are adiabatic; the 36 plates in a rack share flow and load equally; chip temperature uses the plate-outlet coolant temperature (conservative); R_cond = 0.006 K/W, R_conv,ref = 0.008 K/W at 4 L/min per plate; case limit 85 °C is a placeholder. The coolant is liquid single-phase PG25 throughout.
+10. Thermal, **datasheet-calibrated case** (`datasheet_configs()`, used by the studies, transients, ROMs, estimator, MPC and Monte Carlo): UA = 342 kW/K from the XDU1350 rating (4 K approach at 1368 kW); facility water 32 °C at 1200 L/min (primary flow unpublished, Cr ≈ 1 assumed); 72 plates per rack (one per GPU, ASSUMED); pump heat = hydraulic power / 0.36 (hydraulic over maximum electrical power at the nominal point, an upper bound); plate resistance from the Cu/CuW literature bounds with flow exponent −0.8 (ASSUMED); 121.5 kW liquid per rack. No chip limit is applied; chip temperatures are reported as estimates. Sources and the calibration checks are under *Validation against published data*.
 
 ## Layout
 
