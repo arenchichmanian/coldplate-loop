@@ -36,6 +36,7 @@ for k in ("T_fws_max", "T_sup", "T_ret", "chip_max", "duty_kW"):
 print(f"  pump-limited samples at 32 C: {int(np.nansum(R[:, keys_r.index('pump_limited')]))}, "
       f"at T_fws_max: {int(np.nansum(R[:, keys_r.index('pump_limited_at_max')]))}")
 print(f"  samples where the CDU maximum (not the 45 C supply) binds: {int(np.nansum(R[:, keys_r.index('cdu_binding')]))}, "
+      f"pump capacity binds: {int(np.nansum(R[:, keys_r.index('pump_binding')]))}, "
       f"infeasible at any facility temperature: {int(np.nansum(R[:, keys_r.index('infeasible')]))}")
 # rank correlations: which assumption drives each output
 

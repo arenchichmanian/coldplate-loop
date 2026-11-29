@@ -8,9 +8,9 @@ Distributions (uniform unless noted; all ranges are my judgement, stated in the 
   * cold-plate flow exponent: -0.8 to 0 (turbulent scaling to laminar channel), with R at 3 L/min
     from the Cu to CuW published bounds (7.6-10.4 K/kW, inlet-referenced, caloric term removed)
 Outputs per sample: maximum facility water temperature (studies.facility_limit, the same function as
-the headline study: supply <= 45 C and CDU duty <= the 2912 kW published maximum, whichever binds
-first; with flags for a CDU bind, for an infeasible sample and for the pump running out of capacity at
-that temperature), then baseline supply, return, pump speed, CDU duty and hottest chip at 32 C
+the headline study: supply <= 45 C, CDU duty <= the 2912 kW published maximum and pump speed <= 100 %,
+whichever binds first; with flags for a CDU bind, a pump bind, an infeasible sample and for the pump
+running out of capacity at that temperature), then baseline supply, return, pump speed, CDU duty and hottest chip at 32 C
 facility water. A sample whose solve fails is recorded as failed (NaN outputs, reason kept) and the
 run continues (issue #7).
 """
@@ -61,6 +61,7 @@ def evaluate(p: dict) -> dict:
     # max facility temperature with these parameters: same limits and binding logic as the headline study
     T_max, binding, pump_limited_at_max = facility_limit(cfg, th, xtol=0.05)
     return dict(T_fws_max=T_max, cdu_binding=float(binding == "CDU maximum"),
+                pump_binding=float(binding == "pump capacity"),
                 infeasible=float(binding == "infeasible"),
                 pump_limited_at_max=float(pump_limited_at_max),
                 T_sup=r.T_sup, T_ret=r.T_ret, speed=c.speed, duty_kW=r.Q_hx_W / 1e3,
@@ -68,7 +69,7 @@ def evaluate(p: dict) -> dict:
                 converged=float(c.converged), failed=0.0)
 
 
-RESULT_KEYS = ("T_fws_max", "cdu_binding", "infeasible", "pump_limited_at_max", "T_sup", "T_ret", "speed",
+RESULT_KEYS = ("T_fws_max", "cdu_binding", "pump_binding", "infeasible", "pump_limited_at_max", "T_sup", "T_ret", "speed",
                "duty_kW", "chip_max", "pump_limited", "converged", "failed")
 
 
