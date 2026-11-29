@@ -28,10 +28,11 @@ everything else stays assumed and is labelled. Nothing here is a claim about a s
 
 ```bash
 pip install -e ".[dev]"            # model, tests and lint; add ",neural" (".[dev,neural]") for the neural-ODE ROM (PyTorch)
-pytest                             # 59 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients (~40 s)
+pytest                             # 60 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients (~40 s)
 pytest -m slow                     # 25 slow tests: studies, Monte Carlo, ROMs, estimator, MPC (~8 min)
-pytest -m ""                       # all 84 tests
+pytest -m ""                       # all 85 tests
 ruff check .                       # lint (rules in pyproject.toml); `pre-commit install` runs it on every commit
+make results                       # rerun every script below except run_rom_neural (long); results/PROVENANCE.txt records the commit behind each one
 python scripts/run_hydraulics.py   # operating points, writes results/*.png
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
@@ -338,7 +339,7 @@ Two findings, both more useful than the controller itself:
 | Hottest chip at 32 °C facility water [°C] | 66.4 | 70.8 | 80.2 |
 | TCS return [°C] | 54.2 | 55.3 | 56.3 |
 
-The facility-water limit is driven almost entirely by the unpublished facility-side flow (rank correlation 0.96); the chip estimate by the plate flow exponent (−0.80). One measurement of the CDU's facility flow would collapse the main uncertainty.
+The facility-water limit is driven almost entirely by the unpublished facility-side flow (rank correlation 0.96); the chip estimate by the plate flow exponent (−0.80). One measurement of the CDU's facility flow would collapse the main uncertainty. In every sample the 45 °C supply limit is the one that binds: none reaches the 2912 kW CDU maximum or runs the pump out of capacity, and none fails or is infeasible.
 
 ![uncertainty](results/uncertainty.png)
 
