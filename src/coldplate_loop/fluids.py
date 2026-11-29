@@ -1,9 +1,11 @@
 """Coolant properties from CoolProp.
 
-Hydraulic-step assumption: the loop is treated as isothermal, with all
-properties evaluated at one representative temperature. In reality the
-supply and return legs differ by the coolant temperature rise (~10 K);
-the thermal step will evaluate properties per leg.
+The whole loop uses one set of properties, evaluated at one temperature:
+the mean loop temperature, updated as the steady thermal solve iterates
+(thermal.solve_thermal); supply + 8 C in the controlled pump-speed search
+(control.py); and the steady mean, held fixed, in the transient model.
+The supply and return legs differ by the coolant temperature rise (~10 K),
+which changes viscosity by ~10 %; that difference is not modelled.
 """
 
 from __future__ import annotations
