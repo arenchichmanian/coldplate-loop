@@ -19,7 +19,14 @@ import numpy as np
 import pytest
 
 from coldplate_loop import (
-    LoopConfig, Pump, CurveResistance, Pipe, build_tcs_loop, coolant, friction_factor, system_curve,
+    CurveResistance,
+    LoopConfig,
+    Pipe,
+    Pump,
+    build_tcs_loop,
+    coolant,
+    friction_factor,
+    system_curve,
 )
 from coldplate_loop.components import f_colebrook, f_haaland
 from coldplate_loop.loop import LPM, rack_branch, rack_flows_Lpm

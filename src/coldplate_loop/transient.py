@@ -31,12 +31,11 @@ ASSUMED; see TransientConfig. Header volumes come from the pipe geometry.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from . import published as pub
 from .calibration import required_rack_flow_Lpm
 from .components import Pipe, Series
 from .control import ControlledResult

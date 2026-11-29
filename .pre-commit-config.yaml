@@ -1,0 +1,9 @@
+# Runs ruff on staged Python files before each commit. Rules are configured in pyproject.toml.
+# Setup once:  pip install -e ".[dev]" && pre-commit install
+# Whole repo:  pre-commit run --all-files
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.5
+    hooks:
+      - id: ruff-check
+        args: [--fix]

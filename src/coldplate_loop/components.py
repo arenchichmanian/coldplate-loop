@@ -120,13 +120,13 @@ class CurveResistance:
     n: float  # exponent: 1 = laminar, 2 = fully turbulent; cold plates typically 1.5-2
 
     @classmethod
-    def from_points(cls, name: str, Q_m3s, dp_Pa) -> "CurveResistance":
+    def from_points(cls, name: str, Q_m3s, dp_Pa) -> CurveResistance:
         """Least-squares fit of log(dp) = log(a) + n log(Q) to data points."""
         n, log_a = np.polyfit(np.log(Q_m3s), np.log(dp_Pa), 1)
         return cls(name, float(np.exp(log_a)), float(n))
 
     @classmethod
-    def from_rated(cls, name: str, Q_m3s: float, dp_Pa: float, n: float = 2.0) -> "CurveResistance":
+    def from_rated(cls, name: str, Q_m3s: float, dp_Pa: float, n: float = 2.0) -> CurveResistance:
         """Single rated point plus an assumed exponent."""
         return cls(name, dp_Pa / Q_m3s**n, n)
 
@@ -176,7 +176,7 @@ class Pump:
     speed: float = 1.0
 
     @classmethod
-    def from_points(cls, name: str, Q_m3s, dp_rise_Pa, speed: float = 1.0) -> "Pump":
+    def from_points(cls, name: str, Q_m3s, dp_rise_Pa, speed: float = 1.0) -> Pump:
         c2, c1, c0 = np.polyfit(Q_m3s, dp_rise_Pa, 2)
         return cls(name, float(c0), float(c1), float(c2), speed)
 

@@ -7,6 +7,7 @@ import csv
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -27,13 +28,25 @@ rows = [("max supply [C]", r.T_sup.max()), ("max plate [C]", r.T_plate_max.max()
 for k, v in rows:
     print(f"  {k:42s} {v:7.2f}")
 fig, (a, b) = plt.subplots(2, 1, figsize=(8, 6.5), sharex=True)
-a.plot(r.t, r.T_sup, label="TCS supply"); a.plot(r.t, r.T_ret, label="TCS return (plant)")
-a.plot(r.t, r.T_ret_hat, "k:", lw=1, label="return estimate (Kalman)"); a.plot(r.t, r.T_plate_max, label="hottest plate")
-a.axhline(45, color="k", ls="--", lw=1); a.axhline(55, color="C1", ls=":", lw=1)
-a.set(ylabel="°C", title="MPC on the bilinear ROM, Kalman filter observer, full model as plant"); a.legend(fontsize=8); a.grid(alpha=0.3)
-b.plot(r.t, 100 * r.s_cmd, label="pump speed command [%]"); b.plot(r.t, 100 * r.P_frac, "k:", label="load [%]"); b.plot(r.t, r.T_fws, "C3--", label="facility water [°C]")
-b.set(xlabel="Time [s]"); b.legend(fontsize=8); b.grid(alpha=0.3)
-fig.tight_layout(); fig.savefig(OUT / "mpc.png", dpi=160)
+a.plot(r.t, r.T_sup, label="TCS supply")
+a.plot(r.t, r.T_ret, label="TCS return (plant)")
+a.plot(r.t, r.T_ret_hat, "k:", lw=1, label="return estimate (Kalman)")
+a.plot(r.t, r.T_plate_max, label="hottest plate")
+a.axhline(45, color="k", ls="--", lw=1)
+a.axhline(55, color="C1", ls=":", lw=1)
+a.set(ylabel="°C", title="MPC on the bilinear ROM, Kalman filter observer, full model as plant")
+a.legend(fontsize=8)
+a.grid(alpha=0.3)
+b.plot(r.t, 100 * r.s_cmd, label="pump speed command [%]")
+b.plot(r.t, 100 * r.P_frac, "k:", label="load [%]")
+b.plot(r.t, r.T_fws, "C3--", label="facility water [°C]")
+b.set(xlabel="Time [s]")
+b.legend(fontsize=8)
+b.grid(alpha=0.3)
+fig.tight_layout()
+fig.savefig(OUT / "mpc.png", dpi=160)
 with open(OUT / "mpc_summary.csv", "w", newline="") as f:
-    w = csv.writer(f); w.writerow(["quantity", "value"]); w.writerows([(k, round(float(v), 3)) for k, v in rows])
+    w = csv.writer(f)
+    w.writerow(["quantity", "value"])
+    w.writerows([(k, round(float(v), 3)) for k, v in rows])
 print("wrote", OUT)

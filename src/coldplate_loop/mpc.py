@@ -108,8 +108,7 @@ class MPC:
         return float(J), grad
 
     def plan(self, z0: np.ndarray, s_prev: float, P_frac: float, T_fws: float, s_floor: float = 0.0) -> float:
-        c, rom = self.cfg, self.rom
-        T = self.n_blocks * c.block
+        c = self.cfg
         # The vendor flow floor outranks the ROM validity edge: if the floor exceeds s_max the speed is
         # pinned at the floor (the ROM is then used slightly outside its training range).
         lo = max(c.s_min, s_floor)

@@ -7,12 +7,18 @@ import csv
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
 from coldplate_loop.rom import (
-    OUTPUT_NAMES, errors, fit_rom, generate_training_data, random_schedule, simulate_open_loop,
+    OUTPUT_NAMES,
+    errors,
+    fit_rom,
+    generate_training_data,
+    random_schedule,
+    simulate_open_loop,
 )
 from coldplate_loop.scenarios import setup
 from coldplate_loop.transient import Inputs
@@ -57,7 +63,10 @@ for bilinear, lab in ((False, "linear"), (True, "bilinear")):
     for j, n in enumerate(OUTPUT_NAMES):
         ax.plot(ds, rm[:, j], "o-" if bilinear else "s--", color=f"C{j}", label=f"{n}, {lab}")
 ax.set(xlabel="Delays d (model order = 3d)", ylabel="RMSE on held-out random case [K]", xscale="log", title="ROM structure and order")
-ax.grid(alpha=0.3, which="both"); ax.legend(fontsize=7, ncol=2); fig.tight_layout(); fig.savefig(OUT / "rom_order.png", dpi=160)
+ax.grid(alpha=0.3, which="both")
+ax.legend(fontsize=7, ncol=2)
+fig.tight_layout()
+fig.savefig(OUT / "rom_order.png", dpi=160)
 
 # ---- chosen model
 D = 5
@@ -78,10 +87,15 @@ for ax, (name, (U, Y, res)) in zip(axes.ravel(), data.items()):
     for j, n in enumerate(OUTPUT_NAMES):
         ax.plot(res.t, Y[:, j], color=f"C{j}", lw=1.6, label=f"{n} full model")
         ax.plot(res.t, Yp[:, j], "k--", lw=1, label="ROM" if j == 0 else None)
-    ax.set(title=name, xlabel="Time [s]", ylabel="°C"); ax.grid(alpha=0.3); ax.legend(fontsize=7)
+    ax.set(title=name, xlabel="Time [s]", ylabel="°C")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=7)
 fig.suptitle(f"Bilinear time-delay ROM (order {rom.order}) vs full transient model ({m.ns} states); trained on random inputs only", fontsize=10)
-fig.tight_layout(); fig.savefig(OUT / "rom_validation.png", dpi=160)
+fig.tight_layout()
+fig.savefig(OUT / "rom_validation.png", dpi=160)
 
 with open(OUT / "rom_summary.csv", "w", newline="") as f:
-    w = csv.writer(f); w.writerow(["case", "output", "rmse_K", "max_abs_K"]); w.writerows(rows)
+    w = csv.writer(f)
+    w.writerow(["case", "output", "rmse_K", "max_abs_K"])
+    w.writerows(rows)
 print("wrote", OUT)

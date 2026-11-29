@@ -54,7 +54,8 @@ def test_facility_step_matches_steady_model_at_new_temperature():
 
 def test_blocked_rack_initial_heating_rate_is_P_over_C():
     st, m, r = blocked_rack(rack=4, t_block=60.0, t_end=120.0)
-    i = int(np.searchsorted(r.t, 60.0)); k = int(np.searchsorted(r.t, 63.0))
+    i = int(np.searchsorted(r.t, 60.0))
+    k = int(np.searchsorted(r.t, 63.0))
     rate = (r.T_plate[k, 3] - r.T_plate[i, 3]) / (r.t[k] - r.t[i])
     P, C = m.P_rack[3], m.C_plate
     assert 0.75 * P / C < rate < 1.0 * P / C                      # some heat still goes to the stuck coolant

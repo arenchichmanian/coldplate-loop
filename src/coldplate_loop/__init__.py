@@ -5,13 +5,19 @@ loop -- CDU pump and heat exchanger, supply/return mains and manifolds,
 and N rack branches with cold plates.
 """
 
-from .fluids import Fluid, coolant, PG25, WATER
 from .components import (
-    Pipe, MinorLoss, CurveResistance, BalancingValve, Series, Pump,
-    friction_factor, reynolds,
+    BalancingValve,
+    CurveResistance,
+    MinorLoss,
+    Pipe,
+    Pump,
+    Series,
+    friction_factor,
+    reynolds,
 )
-from .network import Network, Solution
+from .fluids import PG25, WATER, Fluid, coolant
 from .loop import LoopConfig, build_tcs_loop, system_curve
+from .network import Network, Solution
 
 __all__ = [
     "Fluid", "coolant", "PG25", "WATER",
