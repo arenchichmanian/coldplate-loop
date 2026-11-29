@@ -102,8 +102,9 @@ def test_bracketed_root_reports_instead_of_raising():
 def test_overloaded_loop_reports_infeasible_instead_of_crashing():
     T, binding = max_facility_temperature("Cu_diamond_pin", n_racks=30)
     assert binding == "infeasible" and np.isnan(T)
-    T20, binding20 = max_facility_temperature("Cu_diamond_pin", n_racks=20)
-    assert binding20 == "supply 45 C" and 20.0 < T20 < 35.0
+    # 14 racks: the pump reaches 100 % speed before the supply reaches 45 C, so pump capacity binds
+    T14, binding14 = max_facility_temperature("Cu_diamond_pin", n_racks=14)
+    assert binding14 == "pump capacity" and 30.0 < T14 < 36.0
 
 
 @pytest.mark.slow
@@ -117,3 +118,24 @@ def test_cdu_capacity_falls_with_facility_temperature_and_respects_published_max
     assert cap[32.0][0] > cap[36.0][0] > cap[T_max][0]
     # consistency with the facility-temperature study: at its limit the capacity equals the actual load
     assert cap[T_max][0] == pytest.approx(10 * pub.LENOVO_GB300["tdp_kW"] * pub.LENOVO_GB300["liquid_fraction"], rel=0.01)
+
+
+def test_pump_margin_is_continuous_at_saturation():
+    """1 - speed below 100 %, -shortfall once saturated; both pieces are zero at the saturation point."""
+    from types import SimpleNamespace
+
+    from coldplate_loop.studies import LIMITS, binding_limit, limit_margins
+
+    th = SimpleNamespace(T_sup=40.0, Q_hx_W=1.0e6)       # far from the supply and CDU limits
+    res = lambda speed, limited, shortfall: SimpleNamespace(
+        thermal=th, speed=speed, pump_limited=limited, flow_shortfall_pct=shortfall)
+    assert limit_margins(res(0.80, False, 0.0))[2] == pytest.approx(0.20)
+    assert limit_margins(res(1.00, False, 0.0))[2] == pytest.approx(0.0)
+    assert limit_margins(res(1.00, True, 0.0))[2] == pytest.approx(0.0)
+    assert limit_margins(res(1.00, True, 2.5))[2] == pytest.approx(-0.025)
+    assert binding_limit(res(1.00, True, 2.5)) == LIMITS[2] == "pump capacity"
+    # margins are compared as fractions of their limits: a CDU 1 kW below its 2912 kW maximum binds,
+    # not a pump with 47 % headroom (in raw units 1 kW > 0.47, which picked the pump)
+    at_cdu = SimpleNamespace(thermal=SimpleNamespace(T_sup=37.8, Q_hx_W=(CDU_MAX_kW - 1.0) * 1e3),
+                             speed=0.53, pump_limited=False, flow_shortfall_pct=0.0)
+    assert binding_limit(at_cdu) == "CDU maximum"

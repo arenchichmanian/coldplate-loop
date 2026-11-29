@@ -99,14 +99,40 @@ def max_facility_temperature(plate: str = "Cu_diamond_pin", fws_flow_Lpm: float 
     return T, binding
 
 
+LIMITS = ("supply 45 C", "CDU maximum", "pump capacity")
+
+
+def limit_margins(c: ControlledResult) -> tuple[float, float, float]:
+    """Margin to each sourced limit, in LIMITS order: positive inside the limit, zero on it, negative past it.
+
+    Each margin is a fraction of its own limit, so binding_limit can compare them: in raw units
+    (K, kW, speed) a CDU margin of 1 kW, which is on the limit within the root-find tolerance, would
+    look larger than 47 % of pump headroom. Scaling by a positive constant does not move a zero
+    crossing, so the limits found are the same as with raw margins.
+    Pump: 1 - speed while the pump can still deliver the Lenovo flow; once it saturates (speed = 100 %)
+    it becomes -shortfall, the fraction of the required flow not delivered. Both are zero at the
+    saturation point, so the margin is continuous and the root-find can treat it like the others.
+    """
+    pump = -c.flow_shortfall_pct / 100.0 if c.pump_limited else 1.0 - c.speed
+    return ((SUPPLY_LIMIT_C - c.thermal.T_sup) / SUPPLY_LIMIT_C,
+            (CDU_MAX_kW - c.thermal.Q_hx_W / 1e3) / CDU_MAX_kW,
+            pump)
+
+
+def binding_limit(c: ControlledResult) -> str:
+    """The limit with the smallest margin, i.e. the one that binds at a root of min(limit_margins)."""
+    return LIMITS[int(np.argmin(limit_margins(c)))]
+
+
 def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0) -> tuple[float, str, bool]:
     """Shared core of the facility-temperature limit for an already-built (cfg, th) pair.
 
-    Raises T_fws_in until the tighter of the TCS supply limit and the CDU maximum is reached.
+    Raises T_fws_in until the first of the sourced limits is reached: TCS supply 45 C, CDU maximum,
+    or pump capacity (the pump at 100 % speed can no longer deliver the Lenovo flow).
     The search runs from T_min up to the supply limit itself: the supply is always warmer than the
     facility water, so the limit is necessarily reached by then (no hardcoded upper guess, issue #7).
     Returns (T_fws_max, binding, pump_limited):
-      binding 'supply 45 C' or 'CDU maximum' when a limit is reached,
+      binding 'supply 45 C', 'CDU maximum' or 'pump capacity' when a limit is reached,
       'infeasible' (T = nan) when the limits are violated even at T_min (e.g. too many racks).
     pump_limited is evaluated at T_fws_max. Used by max_facility_temperature and the Monte Carlo
     (uncertainty.evaluate) so both report the same quantity (issue #4).
@@ -115,21 +141,18 @@ def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0) -> tuple[fl
     def solve(T):
         return solve_controlled(cfg, replace(th, T_fws_in=T))
 
-    def margins(c):
-        return (SUPPLY_LIMIT_C - c.thermal.T_sup, CDU_MAX_kW - c.thermal.Q_hx_W / 1e3)
-
-    T, status = bracketed_root(lambda t: min(margins(solve(t))), T_min, SUPPLY_LIMIT_C, xtol)
+    T, status = bracketed_root(lambda t: min(limit_margins(solve(t))), T_min, SUPPLY_LIMIT_C, xtol)
     if status == "infeasible":
         return T, "infeasible", bool(solve(T_min).pump_limited)
     c = solve(T)
-    return T, ("supply 45 C", "CDU maximum")[int(np.argmin(margins(c)))], bool(c.pump_limited)
+    return T, binding_limit(c), bool(c.pump_limited)
 
 
 def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: float = 400.0, **kw) -> tuple[float, str]:
     """Heat the loop can reject at a given facility temperature, derived from the UA model (issue #13).
 
-    Raises the per-rack load until the supply reaches 45 C or the duty reaches the 2912 kW published
-    maximum, whichever comes first. Returns (capacity_kW, binding). The UA model is extrapolated
+    Raises the per-rack load until the first sourced limit binds: supply 45 C, the 2912 kW published
+    maximum, or pump capacity. Returns (capacity_kW, binding). The UA model is extrapolated
     beyond the vendor's rating points here; treat values above 1368 kW as model estimates.
     """
     cfg, th = datasheet_configs(plate, **kw)
@@ -140,14 +163,11 @@ def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: flo
     def solve(P):
         return solve_controlled(cfg, replace(th, rack_power_kW=P))
 
-    def margins(c):
-        return (SUPPLY_LIMIT_C - c.thermal.T_sup, CDU_MAX_kW - c.thermal.Q_hx_W / 1e3)
-
-    P, status = bracketed_root(lambda P: min(margins(solve(P))), 1.0, P_max_kW, xtol=0.5)
+    P, status = bracketed_root(lambda P: min(limit_margins(solve(P))), 1.0, P_max_kW, xtol=0.5)
     if status == "infeasible":
         return 0.0, "infeasible"
     c = solve(P)
-    binding = "beyond search range" if status == "never binds" else ("supply 45 C", "CDU maximum")[int(np.argmin(margins(c)))]
+    binding = "beyond search range" if status == "never binds" else binding_limit(c)
     return n_live * P, binding
 
 
