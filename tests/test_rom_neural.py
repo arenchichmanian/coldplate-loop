@@ -1,12 +1,13 @@
 """Neural-ODE ROM: trains (short run) to a usable accuracy on held-out data; same interface as the linear ROM."""
 
-import pytest
 import numpy as np
-import torch
+import pytest
 
-from coldplate_loop.rom import errors, generate_training_data, random_schedule, simulate_open_loop
-from coldplate_loop.rom_neural import train_neural_rom
-from coldplate_loop.scenarios import setup
+torch = pytest.importorskip("torch", minversion="2.3", reason='needs the neural extra: pip install -e ".[neural]"')
+
+from coldplate_loop.rom import errors, generate_training_data, random_schedule, simulate_open_loop  # noqa: E402
+from coldplate_loop.rom_neural import train_neural_rom  # noqa: E402
+from coldplate_loop.scenarios import setup  # noqa: E402
 
 pytestmark = pytest.mark.slow   # module fixture / every test runs full-model solves
 

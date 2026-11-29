@@ -6,6 +6,7 @@ Usage:  python scripts/run_validation.py   (writes results/cdu_curve_vs_datashee
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -13,7 +14,11 @@ from CoolProp.CoolProp import PropsSI
 
 from coldplate_loop import published as pub
 from coldplate_loop.calibration import (
-    datasheet_configs, gb300_rack_curve, xdu1350_UA_implied_by_maximum, xdu1350_UA_kW_per_K, xdu1350_pump,
+    datasheet_configs,
+    gb300_rack_curve,
+    xdu1350_pump,
+    xdu1350_UA_implied_by_maximum,
+    xdu1350_UA_kW_per_K,
 )
 from coldplate_loop.control import required_speed_for_supply, solve_controlled
 from coldplate_loop.loop import LPM, rack_flows_Lpm
@@ -30,7 +35,7 @@ _, _, c2 = res["CuW_diamond_pin"]
 r, r2 = c.thermal, c2.thermal
 rack = gb300_rack_curve()
 
-print("\nRack curve fit to Lenovo GB300 NVL72 Table 27 (dp = a Q^n): n = %.2f" % rack.n)
+print(f"\nRack curve fit to Lenovo GB300 NVL72 Table 27 (dp = a Q^n): n = {rack.n:.2f}")
 for T, Q, dp in zip(pub.LENOVO_GB300["supply_C"], pub.LENOVO_GB300["flow_Lpm"], pub.LENOVO_GB300["rack_dp_psi"]):
     m = rack.dp(Q * LPM) / pub.PSI_TO_PA
     print(f"  supply {T:4.0f} C  {Q:5.0f} L/min  published {dp:5.2f} psi  fit {m:5.2f} psi  ({100 * (m / dp - 1):+.1f} %)")
@@ -65,7 +70,9 @@ for k, m in (("nominal, 2 pumps", pub.XDU1350["nominal"]), ("maximum, 3 pumps", 
     ax.annotate(k, (m["secondary_flow_Lpm"], m["external_dp_kPa"]), textcoords="offset points", xytext=(6, 6), fontsize=8)
 ax.plot(r.hyd.flow_Lpm("pump"), -r.hyd.edge_dp("pump") / 1e3, "r^", label="controlled baseline operating point")
 ax.set(xlabel="Secondary flow [L/min]", ylabel="External dp [kPa]", title="Vertiv XDU1350: published points vs model curve")
-ax.grid(alpha=0.3); ax.legend(fontsize=8); fig.tight_layout()
+ax.grid(alpha=0.3)
+ax.legend(fontsize=8)
+fig.tight_layout()
 fig.savefig(OUT / "cdu_curve_vs_datasheet.png", dpi=160)
 
 # Rack curve vs Lenovo points
@@ -74,6 +81,8 @@ Qr = np.linspace(40, 200, 41)
 ax.plot(Qr, [rack.dp(q * LPM) / 1e3 for q in Qr], label=f"power-law fit, n = {rack.n:.2f}")
 ax.plot(pub.LENOVO_GB300["flow_Lpm"], np.array(pub.LENOVO_GB300["rack_dp_psi"]) * pub.PSI_TO_PA / 1e3, "ko", label="Lenovo GB300 NVL72, Table 27")
 ax.set(xlabel="Rack flow [L/min]", ylabel="Rack pressure drop [kPa]", title="Rack dp vs flow: published points and fit")
-ax.grid(alpha=0.3); ax.legend(fontsize=8); fig.tight_layout()
+ax.grid(alpha=0.3)
+ax.legend(fontsize=8)
+fig.tight_layout()
 fig.savefig(OUT / "rack_curve_vs_lenovo.png", dpi=160)
 print("wrote figures to", OUT)

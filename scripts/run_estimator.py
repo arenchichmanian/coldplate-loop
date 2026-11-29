@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -20,7 +21,8 @@ from coldplate_loop.scenarios import setup
 from coldplate_loop.transient import LoopTransient, TransientConfig
 
 OUT = Path(__file__).resolve().parents[1] / "results"
-cfg, th, st, m = setup(controller="fixed"); N = cfg.n_racks
+cfg, th, st, m = setup(controller="fixed")
+N = cfg.n_racks
 runs = generate_training_data(m, n_runs=12, t_end=2400.0, seed=0)
 rom = fit_rom(runs, d=5, bilinear=True)
 sched = random_schedule(np.random.default_rng(99), 2400.0, N)
@@ -46,15 +48,22 @@ for col, (name, (U, Y, res)) in enumerate(plants.items()):
     a.plot(res.t, Y[:, 1], color="C1", lw=1.4, label="return, full model")
     a.plot(res.t, ol[:, 1], "k--", lw=1, label="open-loop ROM")
     a.plot(res.t, kf.y_hat[:, 1], "r-", lw=1, label="Kalman estimate")
-    a.set(title=name, ylabel="TCS return [°C]"); a.grid(alpha=0.3); a.legend(fontsize=7)
+    a.set(title=name, ylabel="TCS return [°C]")
+    a.grid(alpha=0.3)
+    a.legend(fontsize=7)
     b.plot(res.t, Y[:, 2], color="C2", lw=1.4, label="hottest plate, full model (not measured)")
     b.plot(res.t, ol[:, 2], "k--", lw=1, label="open-loop ROM")
     b.plot(res.t, kf.y_hat[:, 2], "r-", lw=1, label="Kalman estimate")
     sd = np.sqrt(kf.P_diag[:, 2])
     b.fill_between(res.t, kf.y_hat[:, 2] - 2 * sd, kf.y_hat[:, 2] + 2 * sd, color="r", alpha=0.15, label="±2σ (filter's own)")
-    b.set(xlabel="Time [s]", ylabel="Hottest plate [°C]"); b.grid(alpha=0.3); b.legend(fontsize=7)
+    b.set(xlabel="Time [s]", ylabel="Hottest plate [°C]")
+    b.grid(alpha=0.3)
+    b.legend(fontsize=7)
 fig.suptitle("State estimation from supply and return sensors only (bilinear ROM + Kalman filter)", fontsize=10)
-fig.tight_layout(); fig.savefig(OUT / "estimator.png", dpi=160)
+fig.tight_layout()
+fig.savefig(OUT / "estimator.png", dpi=160)
 with open(OUT / "estimator_summary.csv", "w", newline="") as f:
-    w = csv.writer(f); w.writerow(["plant", "estimator", "output", "rmse_K", "bias_K"]); w.writerows(rows)
+    w = csv.writer(f)
+    w.writerow(["plant", "estimator", "output", "rmse_K", "bias_K"])
+    w.writerows(rows)
 print("wrote", OUT)

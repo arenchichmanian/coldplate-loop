@@ -6,6 +6,7 @@ Usage:  python scripts/run_hydraulics.py   (writes figures to results/)
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -47,7 +48,9 @@ for nm, (_, _, ss, _) in sols.items():
     if nm.startswith("direct"):
         ax.plot(ss.flow_Lpm("pump"), -ss.edge_dp("pump") / 1e3, "ko")
 ax.set(xlabel="Total flow [L/min]", ylabel="Pressure [kPa]", title="Operating point (PG25, 35 °C)")
-ax.grid(alpha=0.3); ax.legend(); fig.tight_layout()
+ax.grid(alpha=0.3)
+ax.legend()
+fig.tight_layout()
 fig.savefig(OUT / "pump_system_curve.png", dpi=160)
 
 # --- Figure 2: flow split ---------------------------------------------------
@@ -57,6 +60,8 @@ w = 0.27
 for k, (nm, (_, _, _, q)) in enumerate(sols.items()):
     ax.bar(x + (k - 1) * w, q, w, label=nm)
 ax.set(xlabel="Rack", ylabel="Flow [L/min]", title="Rack flow split", xticks=x)
-ax.legend(); ax.grid(axis="y", alpha=0.3); fig.tight_layout()
+ax.legend()
+ax.grid(axis="y", alpha=0.3)
+fig.tight_layout()
 fig.savefig(OUT / "rack_flow_split.png", dpi=160)
 print("wrote", OUT)

@@ -8,13 +8,27 @@ version = "0.1.0"
 description = "Steady-state hydraulic and thermal model of a data-centre direct-to-chip (cold-plate) liquid-cooling loop"
 authors = [{ name = "Aren Chichmanian" }]
 requires-python = ">=3.10"
-dependencies = ["numpy", "scipy", "matplotlib", "CoolProp"]
+# Lower bounds are the versions this repo was last tested and its results/ regenerated with (older ones are untested).
+# CoolProp supplies every fluid property, so a different major version can shift the numbers in results/.
+dependencies = ["numpy>=2.3", "scipy>=1.16", "matplotlib>=3.10", "CoolProp>=8.0"]
 
 [project.optional-dependencies]
-dev = ["pytest", "torch"]   # torch only for the neural-ODE ROM
+dev = ["pytest>=9.2", "ruff>=0.15.5", "pre-commit"]
+neural = ["torch>=2.3"]   # only rom_neural.py (neural-ODE ROM); torch < 2.3 cannot read NumPy 2 arrays
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src"]
+
+[tool.ruff.lint]
+# pyflakes (F), pycodestyle errors (E4/E7/E9: imports, statements, syntax), import order (I), pyupgrade (UP).
+# Line length (E501) is not enforced. E731 is ignored: `name = lambda ...` is the house style for small helpers.
+select = ["E4", "E7", "E9", "F", "I", "UP"]
+ignore = ["E731"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

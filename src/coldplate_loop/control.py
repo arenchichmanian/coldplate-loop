@@ -27,7 +27,7 @@ from scipy.optimize import brentq
 from . import published as pub
 from .calibration import required_rack_flow_Lpm
 from .fluids import coolant
-from .loop import LPM, LoopConfig, build_tcs_loop
+from .loop import LoopConfig, build_tcs_loop
 from .thermal import ThermalConfig, ThermalResult, solve_thermal
 
 

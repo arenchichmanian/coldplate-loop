@@ -22,12 +22,12 @@ All thermal parameters below are ASSUMED generic values, not vendor data.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from .fluids import WATER, coolant
-from .loop import LPM, LoopConfig, build_tcs_loop, rack_flows_Lpm
+from .loop import LPM, LoopConfig, build_tcs_loop
 
 
 def eps_counterflow(NTU: float, Cr: float) -> float:

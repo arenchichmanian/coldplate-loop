@@ -18,8 +18,6 @@ What is taken from published data, and how:
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import numpy as np
 
 from . import published as pub

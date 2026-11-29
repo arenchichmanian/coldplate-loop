@@ -27,17 +27,18 @@ everything else stays assumed and is labelled. Nothing here is a claim about a s
 ## Run
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev]"            # model, tests and lint; add ",neural" (".[dev,neural]") for the neural-ODE ROM (PyTorch)
 pytest                             # 59 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients (~40 s)
 pytest -m slow                     # 25 slow tests: studies, Monte Carlo, ROMs, estimator, MPC (~8 min)
 pytest -m ""                       # all 84 tests
+ruff check .                       # lint (rules in pyproject.toml); `pre-commit install` runs it on every commit
 python scripts/run_hydraulics.py   # operating points, writes results/*.png
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
 python scripts/run_studies.py      # load, facility water temperature, pump and branch failure studies
 python scripts/run_transient.py    # load step, blocked rack, pump trip, facility-water step (time domain)
 python scripts/run_rom.py          # identify and validate the bilinear reduced-order model
-python scripts/run_rom_neural.py   # train the neural-ODE ROM and compare (PyTorch, ~2 min)
+python scripts/run_rom_neural.py   # train the neural-ODE ROM and compare (needs the neural extra, ~2 min)
 python scripts/run_estimator.py    # Kalman filter on the bilinear ROM
 python scripts/run_mpc.py          # MPC on the ROM with the filter as observer, full model as plant
 python scripts/run_uncertainty.py  # Monte Carlo over assumed parameters (~12 min)

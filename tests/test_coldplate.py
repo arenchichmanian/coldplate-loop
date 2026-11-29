@@ -5,7 +5,12 @@ import pytest
 
 from coldplate_loop import published as pub
 from coldplate_loop.calibration import datasheet_configs
-from coldplate_loop.coldplate import ChannelColdPlate, calibrate_to_literature, power_law_fit, shah_london_Nu_H1, shah_london_fRe
+from coldplate_loop.coldplate import (
+    calibrate_to_literature,
+    power_law_fit,
+    shah_london_fRe,
+    shah_london_Nu_H1,
+)
 from coldplate_loop.control import solve_controlled
 from coldplate_loop.fluids import PG25, WATER, coolant
 
@@ -53,7 +58,8 @@ def test_channel_plate_source_lowers_baseline_chip_estimate():
     cfg, th_lit = datasheet_configs("Cu_diamond_pin", plate_source="literature")
     _, th_ch = datasheet_configs("Cu_diamond_pin", plate_source="channel")
     assert th_ch.R_flow_exponent == 0.0 and th_lit.R_flow_exponent == -0.8
-    a = solve_controlled(cfg, th_lit).thermal; b = solve_controlled(cfg, th_ch).thermal
+    a = solve_controlled(cfg, th_lit).thermal
+    b = solve_controlled(cfg, th_ch).thermal
     assert abs(a.T_ret - b.T_ret) < 0.05                               # loop unchanged
     assert 10.0 < a.T_chip_max - b.T_chip_max < 20.0                    # plate convention + exponent effect
 

@@ -20,9 +20,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .components import (
-    BalancingValve, CurveResistance, MinorLoss, Pipe, Pump, Series,
+    BalancingValve,
+    CurveResistance,
+    MinorLoss,
+    Pipe,
+    Pump,
+    Series,
 )
-from .fluids import P_ATM_Pa, P_SYSTEM_ABS_Pa, Fluid, coolant
+from .fluids import Fluid, P_ATM_Pa, P_SYSTEM_ABS_Pa, coolant
 from .network import Network, Solution
 
 LPM = 1.0 / 60_000.0  # 1 L/min in m3/s

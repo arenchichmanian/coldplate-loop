@@ -7,14 +7,24 @@ import csv
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
 from coldplate_loop import published as pub
 from coldplate_loop.studies import (
-    CDU_MAX_kW, CDU_RATED_POINT_kW, PLATES, SUPPLY_LIMIT_C, blocked_branch, cdu_capacity_kW, facility_sweep,
-    load_sweep, max_facility_temperature, pump_ceiling_sweep, required_speed_curve,
+    PLATES,
+    SUPPLY_LIMIT_C,
+    CDU_MAX_kW,
+    CDU_RATED_POINT_kW,
+    blocked_branch,
+    cdu_capacity_kW,
+    facility_sweep,
+    load_sweep,
+    max_facility_temperature,
+    pump_ceiling_sweep,
+    required_speed_curve,
 )
 
 OUT = Path(__file__).resolve().parents[1] / "results"
@@ -43,11 +53,15 @@ a.plot(P, col(cu, "T_sup"), label="TCS supply")
 a.plot(P, col(cu, "T_ret"), label="TCS return")
 a.fill_between(P, col(cu, "chip_max"), col(cuw, "chip_max"), alpha=0.3, color="C3", label="chip estimate (Cu to CuW plate)")
 a.set(xlabel="Liquid load per rack [kW]", ylabel="Temperature [°C]", title="Flow follows the Lenovo requirement, 32 °C facility water")
-a.legend(fontsize=8); a.grid(alpha=0.3)
+a.legend(fontsize=8)
+a.grid(alpha=0.3)
 b.plot(P, col(cu, "duty_kW"), label="CDU duty (incl. pump heat)")
-b.axhline(CDU_RATED_POINT_kW, color="k", ls=":", lw=1); b.text(41, CDU_RATED_POINT_kW + 15, "XDU1350 rated point 1368 kW (4 K approach, not a limit)", fontsize=8)
-b.set(xlabel="Liquid load per rack [kW]", ylabel="Duty [kW]", title="10 racks"); b.grid(alpha=0.3)
-fig.tight_layout(); fig.savefig(OUT / "study_load.png", dpi=160)
+b.axhline(CDU_RATED_POINT_kW, color="k", ls=":", lw=1)
+b.text(41, CDU_RATED_POINT_kW + 15, "XDU1350 rated point 1368 kW (4 K approach, not a limit)", fontsize=8)
+b.set(xlabel="Liquid load per rack [kW]", ylabel="Duty [kW]", title="10 racks")
+b.grid(alpha=0.3)
+fig.tight_layout()
+fig.savefig(OUT / "study_load.png", dpi=160)
 
 # ---- 2. facility water temperature ----------------------------------------------
 T = np.arange(20, 45, 4.0)
@@ -60,21 +74,28 @@ cu, cuw = fws[PLATES[0]], fws[PLATES[1]]
 fig, (a, b) = plt.subplots(1, 2, figsize=(10, 4.4))
 a.plot(T, col(cu, "T_sup"), label="TCS supply (base)")
 a.plot(T, col(cu, "T_ret"), label="TCS return (base)")
-a.axhline(SUPPLY_LIMIT_C, color="k", ls="--", lw=1); a.text(20.5, SUPPLY_LIMIT_C + 0.8, "supply limit 45 °C", fontsize=8)
+a.axhline(SUPPLY_LIMIT_C, color="k", ls="--", lw=1)
+a.text(20.5, SUPPLY_LIMIT_C + 0.8, "supply limit 45 °C", fontsize=8)
 for i, (k, (t, _)) in enumerate(Tmax.items()):
     a.plot(t, SUPPLY_LIMIT_C, "o", color=f"C{i + 2}", label=f"max {t:.1f} °C: {k}")
 a.set(xlabel="Facility water supply [°C]", ylabel="Temperature [°C]", ylim=(15, 65), title="121.5 kW liquid per rack, 10 racks")
-a.legend(fontsize=7, loc="lower right"); a.grid(alpha=0.3)
+a.legend(fontsize=7, loc="lower right")
+a.grid(alpha=0.3)
 b.plot(T, 100 * col(cu, "speed"), label="pump speed [%]")
-b.set(xlabel="Facility water supply [°C]", ylabel="Pump speed [%]", ylim=(0, 105)); b.grid(alpha=0.3)
+b.set(xlabel="Facility water supply [°C]", ylabel="Pump speed [%]", ylim=(0, 105))
+b.grid(alpha=0.3)
 Tcap = np.arange(28.0, 41.0, 1.0)
 cap = [cdu_capacity_kW(t)[0] for t in Tcap]
-b2 = b.twinx(); b2.plot(T, col(cu, "duty_kW"), "C1", label="CDU duty [kW]")
+b2 = b.twinx()
+b2.plot(T, col(cu, "duty_kW"), "C1", label="CDU duty [kW]")
 b2.plot(Tcap, cap, "C3--", label="CDU capacity, supply ≤ 45 °C [kW] (UA model)")
 b2.axhline(CDU_MAX_kW, color="k", ls=":", lw=1)
-b2.set_ylabel("CDU duty / capacity [kW]"); b2.set_ylim(0, 3200)
-b.legend(loc="upper left", fontsize=8); b2.legend(loc="lower right", fontsize=8)
-fig.tight_layout(); fig.savefig(OUT / "study_facility.png", dpi=160)
+b2.set_ylabel("CDU duty / capacity [kW]")
+b2.set_ylim(0, 3200)
+b.legend(loc="upper left", fontsize=8)
+b2.legend(loc="lower right", fontsize=8)
+fig.tight_layout()
+fig.savefig(OUT / "study_facility.png", dpi=160)
 
 # ---- 3. pump limits and blocked branch --------------------------------------------
 Ts = np.arange(25, 46, 2.5)
@@ -88,12 +109,17 @@ fig, (a, b) = plt.subplots(1, 2, figsize=(10, 4.2))
 a.plot(col(need, "T_supply"), 100 * col(need, "speed"), "o-")
 a.axhline(100, color="k", ls="--", lw=1)
 a.set(xlabel="TCS supply temperature [°C]", ylabel="Pump speed needed [%]", ylim=(0, 110),
-      title="Speed to meet the Lenovo flow requirement, 10 racks"); a.grid(alpha=0.3)
-x = np.arange(1, 11); w = 0.38
-b.bar(x - w / 2, base.flows_Lpm, w, label="baseline"); b.bar(x + w / 2, blk.flows_Lpm, w, label="rack 4 blocked, same pump speed")
+      title="Speed to meet the Lenovo flow requirement, 10 racks")
+a.grid(alpha=0.3)
+x = np.arange(1, 11)
+w = 0.38
+b.bar(x - w / 2, base.flows_Lpm, w, label="baseline")
+b.bar(x + w / 2, blk.flows_Lpm, w, label="rack 4 blocked, same pump speed")
 b.set(xlabel="Rack", ylabel="Flow [L/min]", xticks=x, ylim=(0, 115), title="Blocked branch: rack flows")
-b.legend(fontsize=8, loc="upper center", ncol=1); b.grid(axis="y", alpha=0.3)
-fig.tight_layout(); fig.savefig(OUT / "study_failure.png", dpi=160)
+b.legend(fontsize=8, loc="upper center", ncol=1)
+b.grid(axis="y", alpha=0.3)
+fig.tight_layout()
+fig.savefig(OUT / "study_failure.png", dpi=160)
 
 # ---- summary ---------------------------------------------------------------------
 print("LOAD (Cu plate; flow per Lenovo requirement):")

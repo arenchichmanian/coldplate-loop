@@ -6,6 +6,7 @@ Usage:  python scripts/run_thermal.py   (writes results/rack_temperatures.png)
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -37,6 +38,8 @@ for j, (k, r) in enumerate(res.items()):
 ax.axhline(th.T_chip_limit, color="k", ls="--", lw=1, label=f"assumed limit {th.T_chip_limit:.0f} °C")
 ax.set(xlabel="Rack", ylabel="Chip (case) temperature [°C]", ylim=(60, 90), xticks=x,
        title="Chip temperature by rack (ASSUMED data; gap = rack 4 has no flow)")
-ax.legend(fontsize=8); ax.grid(axis="y", alpha=0.3); fig.tight_layout()
+ax.legend(fontsize=8)
+ax.grid(axis="y", alpha=0.3)
+fig.tight_layout()
 fig.savefig(OUT / "rack_temperatures.png", dpi=160)
 print("wrote", OUT / "rack_temperatures.png")
