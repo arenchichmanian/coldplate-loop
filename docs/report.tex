@@ -119,6 +119,8 @@ Every number in this report is marked as calibrated (fitted to a published value
 
 The loop modelled is the Technology Cooling System of an AI hall: N rack branches in parallel between a supply and a return header, fed by a CDU whose pump and plate heat exchanger separate it from the facility water (warm water from dry coolers or chillers, treated as a boundary condition). The brief called for hydraulics, steady thermal balances, comparison with published data, parametric studies, transients and a reduced-order model; all six are in the repository. The model is one-dimensional (system level) throughout; one 2D CFD check of the cold-plate correlation was run (Section 4).
 
+\textbf{Boundary conditions.} Hydraulics: pressure reference of 2 bar abs at the pump suction, closed loop with no make-up, no static head, a blocked rack as zero flow. Thermal: 121.5 kW per rack into the coolant (Lenovo), facility water at 32 °C and 1200 L/min (both assumed, both swept), adiabatic pipework, pump shaft power added to the coolant. Control: the rack flow Lenovo requires at the supply temperature. Limits checked against: supply at most 45 °C, CDU duty at most 2912 kW, pump at most 100 \%, throttling from an assumed 90 °C chip. Transients start from the steady controlled state with load, facility-temperature, pump-trip or blockage inputs in time. The CFD slice has a uniform inlet at temperature 0, a zero-pressure outlet, no-slip pins at temperature 1 and symmetry planes. The site study uses a synthesised hourly outdoor year and an assumed 55 \% relative humidity. The full table is in the repository README.
+
 \hypertarget{methods}{%
 \subsection{2. Methods}\label{methods}}
 

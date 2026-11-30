@@ -445,6 +445,40 @@ The facility-water limit is driven almost entirely by the unpublished facility-s
 
 ![uncertainty](results/uncertainty.png)
 
+## Boundary conditions (all models)
+
+What is imposed from outside each model, separated from equipment properties (pump curve, UA, pipe sizes, rack
+curve: listed under *Assumptions*) and from limits the results are checked against. Values are the
+datasheet-calibrated baseline unless stated.
+
+| Model | Boundary condition | Value | Source |
+|---|---|---|---|
+| Hydraulics | Pressure reference: expansion vessel at pump suction | 2 bar abs (only sets the absolute level; flows depend on differences) | ASSUMED |
+| Hydraulics | Closed loop: mass balance at every node, no make-up or leakage | - | model |
+| Hydraulics | Blocked rack branch | flow = 0 | scenario |
+| Hydraulics | Pipes and fittings level, no elevation change | static head = 0 | ASSUMED |
+| Thermal | IT heat into the coolant, per rack | 121.5 kW (10 racks) | Lenovo (~90 % of 135 kW to liquid) |
+| Thermal | Facility (primary) water supply temperature | 32 °C (swept 10-45 °C in the studies) | ASSUMED, swept |
+| Thermal | Facility water flow | 1200 L/min (swept 600-2400 L/min) | ASSUMED (unpublished) |
+| Thermal | Headers, hoses and CDU casing | adiabatic (no heat loss to the room) | ASSUMED |
+| Thermal | Pump shaft power | enters the coolant as heat | model |
+| Control | Required rack flow vs supply temperature | 59 L/min at 25 °C ... 177 L/min at 45 °C | Lenovo LP2357 Table 27 |
+| Limits checked | Rack supply temperature | ≤ 45 °C | Lenovo |
+| Limits checked | CDU duty | ≤ 2912 kW (1368 kW is a rated point, not a limit) | Vertiv XDU1350 |
+| Limits checked | Pump speed | ≤ 100 % | model |
+| Limits checked | GPU throttling | chip/plate ≥ 90 °C | ASSUMED |
+| Transients | Initial state | steady controlled solution | model |
+| Transients | Inputs in time: rack load, facility temperature, pump trip, rack blockage | step, ramp or schedule per scenario | scenario |
+| CFD (pin bank) | Inlet | uniform velocity (from Re), temperature 0 | model |
+| CFD (pin bank) | Outlet | pressure 0, zero temperature gradient | model |
+| CFD (pin bank) | Pins | no slip, fixed temperature 1 | model |
+| CFD (pin bank) | Top and bottom of the slice; front and back | symmetry planes; 2D (empty) | model |
+| Site study | Outdoor dry bulb, hourly | synthesised from Hrazdan monthly averages | weatherapi.com, synthesised |
+| Site study | Outdoor relative humidity (cooling-tower wet bulb) | 55 % | ASSUMED |
+
+The biggest open boundary condition is the facility water flow: it is not published and drives most of the spread
+in the facility-temperature limit (study 5 and the Monte Carlo).
+
 ## Assumptions (hydraulic step)
 
 1. Incompressible, steady, single-phase flow. Isothermal at one temperature (35 °C); fluid properties from CoolProp, PG25 = `INCOMP::MPG[0.25]` at 2 bar abs. Real supply/return legs differ by ~10 K, which changes viscosity by ~10 %. That difference is not modelled anywhere: the thermal and controlled solves re-evaluate the properties at one loop temperature (the mean, or supply + 8 °C in the pump-speed search) instead of per leg.
