@@ -28,9 +28,9 @@ everything else stays assumed and is labelled. Nothing here is a claim about a s
 
 ```bash
 pip install -e ".[dev]"            # model, tests and lint; add ",neural" (".[dev,neural]") for the neural-ODE ROM (PyTorch)
-pytest                             # 75 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients, input checks (~20 s)
+pytest                             # 77 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients, input checks (~20 s)
 pytest -m slow                     # 27 slow tests: studies, Monte Carlo, ROMs, estimator, MPC (~3 min)
-pytest -m ""                       # all 102 tests (GitHub Actions runs the fast ones on every push, all of them weekly)
+pytest -m ""                       # all 104 tests (GitHub Actions runs the fast ones on every push, all of them weekly)
 ruff check .                       # lint (rules in pyproject.toml); `pre-commit install` runs it on every commit
 make results                       # rerun every script below except run_rom_neural (long); results/PROVENANCE.txt records the commit behind each one
 python scripts/run_hydraulics.py   # operating points, writes results/*.png
@@ -38,6 +38,7 @@ python scripts/run_pump_speeds.py  # calibrated pump at several speeds vs system
 python scripts/run_flow_temperature.py  # control fixed point: Lenovo flow demand vs loop response
 python scripts/run_operating_map.py      # load x facility temperature map of limits (~4 min)
 python scripts/run_facility_flow.py      # allowed facility temperature vs facility flow (~2 min)
+python scripts/run_climate_energy.py     # Hrazdan: dry-cooler hours, plant electricity and water
 python cfd/pinfin_cell/run_case.py       # OpenFOAM 2D check of the pin-fin correlation (needs OpenFOAM + gmsh)
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
@@ -320,6 +321,27 @@ level. The CFD pressure drop (49 Pa per row, about 3.0 kPa for a 75 mm plate) is
 published 4.15 kPa, an independent check on the fitted pin diameter. At Re 600 the pin wakes shed and the steady 2D
 model no longer applies.
 
+### 8. Site study: Hrazdan, Armenia (cooling plant electricity and water)
+
+![Hrazdan](results/climate_energy_hrazdan.png)
+
+`scripts/run_climate_energy.py` with `src/coldplate_loop/climate.py`. The outdoor year is **synthesised** from
+monthly average highs and lows (weatherapi.com, since 2009; 20 random years), not measured; its annual mean (5.5 °C)
+and hottest hour (28-30 °C) sit below the station records of 35 °C (2018) and 37.8 °C (1976). Plant figures are
+ASSUMED (`climate.Plant`): dry-cooler approach 6 K, chiller COP 5, fan power 2 % (dry) and 0.8 % (tower) of the
+heat at full speed, raised for the thinner air at about 1750 m, tower cycles of concentration 4.
+
+| Facility water | CDU pump | Dry cooler alone suffices | Chiller | Cooling tower | Dry cooler + trim | Tower water |
+|---|---|---|---|---|---|---|
+| 32 °C (baseline) | 1.2 kW, 41 % | 99.6 % of hours (32 h trim, 105 h worst year) | 2178 MWh/yr | 48 MWh/yr | 62 MWh/yr | 17,900 m3/yr |
+| 38 °C | 7.8 kW, 78 % | 100 % | 2248 MWh/yr | 106 MWh/yr | 110 MWh/yr | 18,000 m3/yr |
+
+Reading: in Hrazdan's climate a dry cooler covers essentially the whole year, so a chiller would spend about
+2.1 GWh a year for nothing, and an evaporative tower saves almost no electricity over the dry cooler while
+evaporating about 18,000 m3 of water (1.7 L per kWh of heat) and needing freeze protection in winter. Running the
+facility water warmer does not pay here: the outdoor air is already cold enough, and warmer water makes the
+Lenovo control ask for more flow, so the CDU pump draws about 7 times more (affinity law, power ~ speed^3).
+
 ## Transients (step 6a)
 
 `transient.py` is a lumped-capacitance, time-domain version of the same loop; `scenarios.py` and `scripts/run_transient.py` run four cases. Hydraulics are quasi-steady (flows follow pump speed through a table of steady network solutions), since hydraulic time constants are seconds and thermal ones are tens of seconds to minutes.
@@ -451,4 +473,4 @@ results/              figures
 4. Close the remaining gaps: cold-plate R and dp over the real operating flow range, rack connection hardware, XDU1350 primary flow, part-speed pump data.
 6. Transients, throttling, bilinear and neural-ODE ROMs, Kalman filter, Monte Carlo, pin-fin plate: done. MPC with the filter as observer: done. Operating map, facility-flow study, input checks and CI: done. Next: measured loop data.
 7. CFD: 2D pin-fin bank check done (cfd/pinfin_cell). Next: transient and 3D conjugate pin-fin cell, and a rack manifold for flow distribution across plates.
-8. Hourly weather study (dry-cooler hours per year against the facility-water limit): needs an hourly weather file for the site.
+8. Site study done for Hrazdan with a synthesised year; next: a measured hourly weather file (EPW) and measured plant data.

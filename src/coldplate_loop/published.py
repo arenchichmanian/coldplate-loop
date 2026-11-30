@@ -71,3 +71,16 @@ UQD04_SOURCE = ("https://cpcworldwide.com/Portals/0/Downloadable-Content/TRM/Lit
 UQD04 = {"Cv_max": 1.32, "Kv_max": 1.14,
          "notes": "Flow graph not machine-readable; fluid/temperature not stated. UQD04 is a small "
                   "(1/4 in class) coupling, so it does not represent the rack-level disconnects."}
+
+# --- Site climate: Hrazdan, Armenia (about 1750 m) ---------------------------------
+# Monthly average daily high / low [C], weatherapi.com monthly history pages (averages since 2009),
+# https://www.weatherapi.com/history/<month>/q/hrazdan-87928 . Records from climate-zone.com
+# (NOAA station data): 100 F (37.8 C) on 6 Aug 1976, 95 F (35 C) on 12 Jul 2018.
+HRAZDAN_SOURCE = "https://www.weatherapi.com/history/july/q/hrazdan-87928"
+HRAZDAN = {
+    "high_C": (-4, -2, 2, 9, 15, 20, 22, 23, 19, 12, 5, -1),
+    "low_C": (-10, -9, -5, 1, 5, 9, 12, 11, 8, 3, -2, -7),
+    "record_high_C": 37.8,
+    "recent_record_high_C": 35.0,
+    "notes": "Monthly averages only: hourly values are synthesised (climate.py), not measured.",
+}
