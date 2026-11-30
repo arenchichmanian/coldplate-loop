@@ -2,12 +2,18 @@ plant,estimator,output,rmse_K,bias_K
 matched plant (as trained),open-loop ROM,T_sup,0.155,0.029
 matched plant (as trained),open-loop ROM,T_ret,0.197,0.041
 matched plant (as trained),open-loop ROM,T_plate_max,0.793,0.128
-matched plant (as trained),Kalman filter,T_sup,0.19,0.002
-matched plant (as trained),Kalman filter,T_ret,0.203,-0.0
-matched plant (as trained),Kalman filter,T_plate_max,2.607,0.095
+matched plant (as trained),Kalman filter,T_sup,0.099,-0.004
+matched plant (as trained),Kalman filter,T_ret,0.095,-0.004
+matched plant (as trained),Kalman filter,T_plate_max,0.712,0.121
+matched plant (as trained),"Kalman, state noise",T_sup,0.19,0.002
+matched plant (as trained),"Kalman, state noise",T_ret,0.203,-0.0
+matched plant (as trained),"Kalman, state noise",T_plate_max,2.607,0.095
 "mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",open-loop ROM,T_sup,1.512,1.436
 "mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",open-loop ROM,T_ret,1.552,1.477
 "mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",open-loop ROM,T_plate_max,1.882,1.642
-"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",Kalman filter,T_sup,0.257,0.164
-"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",Kalman filter,T_ret,0.242,0.122
-"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",Kalman filter,T_plate_max,2.682,0.664
+"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",Kalman filter,T_sup,0.167,-0.011
+"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",Kalman filter,T_ret,0.108,0.015
+"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)",Kalman filter,T_plate_max,0.872,0.184
+"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)","Kalman, state noise",T_sup,0.257,0.164
+"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)","Kalman, state noise",T_ret,0.242,0.122
+"mismatched plant (UA ~ flow^0.4, facility 1800 L/min)","Kalman, state noise",T_plate_max,2.682,0.664

@@ -19,7 +19,7 @@ Published-data loop: 10 Lenovo GB300 NVL72 racks at 121.5 kW to liquid, one Vert
 | How warm can the facility water be before the 45 °C rack supply limit? | **37.7 °C** with all three CDU pumps (about 37-41 °C over the unpublished parameters); **35.6 °C** keeping one pump as a spare | heat exchanger calibrated to one Vertiv worked example; the two-pump curve is unpublished |
 | What sets it? | the unpublished facility flow (strongest correlation in the Monte Carlo) | facility flow and the heat-exchanger film exponent are assumptions |
 | How fast does a blocked rack overheat? | plates +20 K in about 6 s; with throttling the trapped coolant still reaches about 116 °C in 5 min | plate thermal mass and no-flow coupling assumed |
-| Reduced-order model | bilinear, order 15: 0.15-0.66 K RMSE on supply and return | valid only inside its training range; the Kalman filter fixes the measured outputs but adds noise to the plate estimate (#46) |
+| Reduced-order model | bilinear, order 15: 0.15-0.66 K RMSE on supply and return | valid only inside its training range; the Kalman filter removes the bias on all three outputs without adding noise to the unmeasured plate |
 | Can pump speed alone hold 45 °C at warm facility water? | no: a facility-side actuator is needed (MPC study) | |
 | Hrazdan, Armenia: cooling plant (hypothetical) | dry coolers alone cover 99.6 % of hours; a cooling tower saves about 14 MWh a year (22 %) but uses about 17,900 m³ of water; lowest electricity near 1000 L/min facility flow | synthesised weather year, assumed plant (#32); about 1,750 m, above Lenovo's 1,524 m support limit |
 | Cold-plate correlation vs 2D CFD | correlation about 20 % above the CFD; flow dependence close | 2D, lab condition, mesh not fully converged (#35) |
@@ -648,16 +648,25 @@ Limits, stated plainly: the ROMs are valid inside the training envelope only (th
 
 ### State estimation (Kalman filter on the bilinear ROM)
 
-`estimator.py` runs a Kalman filter on the bilinear model (linear time-varying for a known pump speed) with only the supply and return temperatures measured (0.3 K noise); the hottest plate is inferred. On a mismatched plant (two-film UA with film coefficients ∝ flow^0.4, 1800 L/min facility flow) the open-loop model is biased by 1.4–1.6 K; the filter brings the supply and return bias to 0.16 and 0.12 K and the plate bias from 1.64 to 0.66 K. **But it makes the unmeasured plate estimate noisier:** plate RMSE 2.6–2.7 K with the filter against 0.8 K (matched plant) and 1.9 K (mismatched) open loop, because sensor noise on the lagged supply and return values leaks into the plate row of the time-delay state (issue #46). Retuning the process noise alone does not fix it. `scripts/run_estimator.py`, figure `results/estimator.png`.
+`estimator.py` runs a Kalman filter on the bilinear model (linear time-varying for a known pump speed) with only the supply and return temperatures measured (0.3 K noise); the hottest plate is inferred. On a mismatched plant (two-film UA with film coefficients ∝ flow^0.4, 1800 L/min facility flow) the open-loop model is biased by 1.4–1.6 K; the filter removes the supply and return bias (below 0.02 K) and brings the plate bias from 1.64 to 0.18 K.
+
+The filter carries the model mismatch as a slowly drifting offset on the facility water temperature (a random walk, 0.02 K per step), and the ROM's delay state gets no process noise of its own. The two sensors identify the offset, and the plate follows the model's own dynamics. An earlier version put process noise on the delay state instead. Every measurement update then moved the lagged supply and return values, and the plate row, which combines them with large coefficients of both signs, amplified the 0.3 K sensor noise (issue #46). The offset also absorbs the ROM's own fit error, so its value is a correction, not a diagnosis of the plant. The unmeasured plate gets a small process noise of its own (0.1 K per step): with none, the filter would claim a plate uncertainty of 0.03 K against an actual error of 0.75 K; with it, the filter's own 2σ band holds 93–96 % of the actual plate errors. Because the plate is not measured, this noise does not bring sensor noise back in. Noise levels are tuning choices (ASSUMED).
+
+| Hottest plate, RMSE / bias [K] | Open-loop ROM | Filter, facility offset | Earlier filter, state noise |
+|---|---|---|---|
+| Matched plant | 0.79 / +0.13 | 0.71 / +0.12 | 2.61 / +0.10 |
+| Mismatched plant | 1.88 / +1.64 | 0.87 / +0.18 | 2.68 / +0.66 |
+
+Supply and return RMSE with the filter: 0.09–0.17 K (sensor noise 0.3 K). The plate figures hold across noise seeds (mean over 8 seeds: 0.68 K matched, 0.84 K mismatched). `scripts/run_estimator.py`, figure `results/estimator.png`.
 
 ### Model-predictive control (twin in the loop)
 
-`mpc.py` closes the loop: the full nonlinear model is the plant, the Kalman filter on the bilinear ROM is the observer (supply and return sensors, 0.3 K noise), and an MPC chooses the pump speed every second over a 60 s horizon to hold the return at 55 °C, penalise speed changes, and keep the supply under 45 °C and the estimated plate under 85 °C (soft). The speed is bounded to the ROM's training range (30–90 %) and floored at the vendor's flow requirement. `scripts/run_mpc.py`, figure `results/mpc.png`.
+`mpc.py` closes the loop: the full nonlinear model is the plant, the Kalman filter on the bilinear ROM is the observer (supply and return sensors, 0.3 K noise; its facility-temperature offset is added to the known facility temperature in the MPC's predictions, so the controller plans with the corrected model), and an MPC chooses the pump speed every second over a 60 s horizon to hold the return at 55 °C, penalise speed changes, and keep the supply under 45 °C and the estimated plate under 85 °C (soft). The speed is bounded to the ROM's training range (30–90 %) and floored at the vendor's flow requirement. `scripts/run_mpc.py`, figure `results/mpc.png`.
 
 Two findings, both more useful than the controller itself:
 
 1. **The first version, without the validity bound and the floor, failed the same way the return-PI did:** at half load it drove the pump to 5 % to hold the return setpoint, where the ROM had never been trained, trusted the ROM's predictions there, and let the plates run away. An optimiser exploits its model exactly where the model is wrong; the ROM's validity range must be a hard constraint.
-2. **With the floor active, pump speed has no freedom left.** On a load step the MPC does what the requirement-tracking rule does (return back to 55.4 °C, return-estimate RMSE 0.20 K, hottest plate 61 °C). On a 32 → 38 °C facility step the supply ends at 45.4 °C with the pump at its 87 % ceiling: 38 °C is above the 37.7 °C limit, and no pump speed can meet 45 °C there, because more flow widens the approach while less flow violates the floor. Keeping the limit needs a second actuator on the facility side (water temperature or flow), which is a design conclusion the steady studies could not have stated. The plant keeps its 10 s pump lag, as in training.
+2. **With the floor active, pump speed has no freedom left.** On a load step the MPC does what the requirement-tracking rule does (return back to 55.5 °C, return-estimate RMSE 0.20 K, hottest plate 61 °C). On a 32 → 38 °C facility step the supply ends at 45.3 °C with the pump at its 87 % ceiling: 38 °C is above the 37.7 °C limit, and no pump speed can meet 45 °C there, because more flow widens the approach while less flow violates the floor. Keeping the limit needs a second actuator on the facility side (water temperature or flow), which is a design conclusion the steady studies could not have stated. The plant keeps its 10 s pump lag, as in training.
 
 ![MPC](results/mpc.png)
 
@@ -724,10 +733,8 @@ results in this README:
 - **#32** Hrazdan study: chiller-only baseline, no sensitivity on the plant assumptions.
 - **#35** CFD at the lab condition, not the loop condition; mesh not fully converged.
 - **#40** facility side modelled as water; Vertiv rates it with 20 % glycol (about 3 % less heat per litre).
-- **#46** the Kalman filter makes the unmeasured plate estimate noisier than the open-loop model.
 
-Smaller ones: #34 (tipping-point precision, a few numbers), #37 (warm-start cache), #38 (CI coverage), #21 (parallel
-Monte Carlo).
+Smaller one: #34 (tipping-point precision, a few numbers).
 
 Fixed after an external audit (all results regenerated): #41 the pump now gives the *worst* rack Lenovo's flow, not
 the average (+5 % flow); #42 transient segments ended past their end time and were sampled off-grid; #43 the chip
