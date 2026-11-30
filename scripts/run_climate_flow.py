@@ -4,7 +4,9 @@ For each facility (primary) flow, finds the facility water temperature that hold
 target, then runs the Hrazdan year (climate.annual) for a dry cooler with trim chiller. Less flow means
 colder facility water for the same rack supply (fewer free-cooling hours, harder-working fans); more flow
 means more primary pumping (affinity law: power ~ flow^3 against the same piping, ASSUMED 4.3 kW at
-1200 L/min). Two targets: the 33.0 C baseline supply, and the 45 C limit.
+1200 L/min). Two targets: the 33.0 C baseline supply, and the 45 C limit. The CDU exchanger is the two-film
+model with h ~ flow^0.5 on each side (issue #31), so less facility flow also lowers UA; the constant-UA
+case is shown for the 33 C target for comparison.
 
 Usage:  python scripts/run_climate_flow.py   (about 3 minutes)
 """
@@ -32,9 +34,9 @@ base = Plant()
 flows = np.arange(600.0, 2401.0, 200.0)
 
 rows = []
-for target in (33.0, 45.0):
+for target, n_ua in ((33.0, 0.5), (45.0, 0.5), (33.0, 0.0)):
     for F in flows:
-        th = replace(th0, fws_flow_Lpm=float(F))
+        th = replace(th0, fws_flow_Lpm=float(F), UA_flow_exponent=n_ua)
         T_fws, status = bracketed_root(
             lambda T: target - solve_controlled(cfg, replace(th, T_fws_in=T), warn=False).thermal.T_sup,
             10.0, target, xtol=0.01)
@@ -45,12 +47,12 @@ for target in (33.0, 45.0):
         res = [annual(T, c.thermal.Q_hx_W / 1e3, T_fws, c.thermal.Q_pump_W / 1e3, plant) for T in years]
         med = {k: float(np.median([r[k] for r in res])) for k in ("dry_MWh", "dry_trim_h", "dry_trim_MWh")}
         fan = med["dry_MWh"] - med["dry_trim_MWh"] - (plant.primary_pump_kW + c.thermal.Q_pump_W / 1e3) * 8.76
-        row = dict(target_supply_C=target, fws_flow_Lpm=F, T_fws_C=T_fws, cdu_pump_kW=c.thermal.Q_pump_W / 1e3,
+        row = dict(target_supply_C=target, UA_exponent=n_ua, fws_flow_Lpm=F, T_fws_C=T_fws, cdu_pump_kW=c.thermal.Q_pump_W / 1e3,
                    primary_pump_kW=plant.primary_pump_kW, total_MWh=med["dry_MWh"], trim_h=med["dry_trim_h"],
                    trim_MWh=med["dry_trim_MWh"], fans_MWh=fan,
                    pumps_MWh=(plant.primary_pump_kW + c.thermal.Q_pump_W / 1e3) * 8.76)
         rows.append(row)
-        print(f"supply {target:.0f} C, flow {F:5.0f} L/min: facility water {T_fws:5.2f} C, "
+        print(f"supply {target:.0f} C, UA exp {n_ua:g}, flow {F:5.0f} L/min: facility water {T_fws:5.2f} C, "
               f"trim {row['trim_h']:4.0f} h, total {row['total_MWh']:6.1f} MWh/yr "
               f"(fans {fan:5.1f}, pumps {row['pumps_MWh']:5.1f}, trim {row['trim_MWh']:5.1f})", flush=True)
 
@@ -60,8 +62,13 @@ with open(OUT / "climate_flow_hrazdan.csv", "w", newline="") as fh:
     w.writerows(rows)
 
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.4))
-for target, col in ((33.0, "C0"), (45.0, "C3")):
-    r = [x for x in rows if x["target_supply_C"] == target]
+for target, n_ua, col in ((33.0, 0.5, "C0"), (45.0, 0.5, "C3"), (33.0, 0.0, "0.55")):
+    r = [x for x in rows if x["target_supply_C"] == target and x["UA_exponent"] == n_ua]
+    if n_ua == 0.0:                                             # reference: constant UA
+        F = [x["fws_flow_Lpm"] for x in r]
+        a1.plot(F, [x["T_fws_C"] for x in r], "--", color=col, lw=1, label="supply 33 C, constant UA")
+        a2.plot(F, [x["total_MWh"] for x in r], "--", color=col, lw=1, label="total, 33 C, constant UA")
+        continue
     F = [x["fws_flow_Lpm"] for x in r]
     a1.plot(F, [x["T_fws_C"] for x in r], "o-", color=col, ms=4, label=f"rack supply held at {target:.0f} C")
     a2.plot(F, [x["total_MWh"] for x in r], "o-", color=col, ms=4, lw=2, label=f"total, supply {target:.0f} C")

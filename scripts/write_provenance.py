@@ -44,8 +44,14 @@ def line_for(script: str) -> str:
 
 
 def main(scripts: list[str]) -> None:
+    allow_dirty = "--allow-dirty" in scripts
+    scripts = [a for a in scripts if a != "--allow-dirty"]
     if not scripts:
         sys.exit(__doc__)
+    if not allow_dirty and git("status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)results"):
+        # A "+dirty" hash cannot identify the code that made a result (issue #36): commit first.
+        sys.exit("write_provenance: uncommitted changes outside results/. Commit them and rerun the script, "
+                 "or pass --allow-dirty for a throwaway run (the line is then marked +dirty).")
     lines = {}
     if FILE.exists():
         for ln in FILE.read_text().splitlines():

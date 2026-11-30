@@ -106,3 +106,16 @@ def test_blocked_rack_flagged_and_heat_excluded():
     assert r.no_flow.sum() == 1
     assert r.Q_it_W == pytest.approx(9 * 100e3)
     assert np.isfinite(r.T_chip_max)
+
+
+def test_two_film_UA_equals_the_rating_at_the_rating_flows_and_falls_with_either_flow():
+    """Issue #31: UA depends on both side flows and is pinned to UA_kW_per_K at the rating point."""
+    from dataclasses import replace
+
+    from coldplate_loop.loop import LPM
+    from coldplate_loop.thermal import ThermalConfig, hx_UA_W_per_K
+    th = ThermalConfig(UA_kW_per_K=342.0, UA_ref_flow_Lpm=1200.0, fws_flow_Lpm=1200.0, UA_flow_exponent=0.6)
+    assert hx_UA_W_per_K(th, 1200 * LPM) == pytest.approx(342e3)
+    assert hx_UA_W_per_K(th, 600 * LPM) < 342e3                                    # less TCS flow
+    assert hx_UA_W_per_K(replace(th, fws_flow_Lpm=600.0), 1200 * LPM) < 342e3      # less facility flow
+    assert hx_UA_W_per_K(replace(th, UA_flow_exponent=0.0, fws_flow_Lpm=600.0), 300 * LPM) == pytest.approx(342e3)

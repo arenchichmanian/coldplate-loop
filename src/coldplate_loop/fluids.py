@@ -36,9 +36,19 @@ class Fluid:
         return self.mu / self.rho
 
 
+def freezing_point_C(fluid: str) -> float:
+    """Freezing point [C]: CoolProp's T_freeze for incompressible mixtures, 0 C for pure water."""
+    if fluid.startswith("INCOMP::"):
+        return float(PropsSI("T_freeze", "T", 300.0, "P", P_SYSTEM_ABS_Pa, fluid)) - 273.15
+    return 0.0
+
+
 def coolant(fluid: str = PG25, T_C: float = 35.0, p_Pa: float = P_SYSTEM_ABS_Pa) -> Fluid:
     """Return coolant properties at temperature T_C (deg C) and absolute pressure p_Pa."""
     T = T_C + 273.15
+    T_freeze = freezing_point_C(fluid)
+    if T_C <= T_freeze:
+        raise ValueError(f"{fluid} at {T_C:.1f} C is at or below its freezing point ({T_freeze:.1f} C)")
 
     def get(key: str) -> float:
         return float(PropsSI(key, "T", T, "P", p_Pa, fluid))

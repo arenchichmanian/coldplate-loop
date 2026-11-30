@@ -68,7 +68,9 @@ T = np.arange(20, 45, 4.0)
 fws = {p: facility_sweep(T, p) for p in PLATES}
 save_csv("study_facility.csv", fws)
 variants = {"primary 1200 L/min, UA constant (base)": {}, "primary 1800 L/min": {"fws_flow_Lpm": 1800.0},
-            "UA ~ flow^0.4": {"UA_exponent": 0.4}, "primary 1800 L/min and UA ~ flow^0.4": {"fws_flow_Lpm": 1800.0, "UA_exponent": 0.4}}
+            "film h ~ flow^0.4 on both sides": {"UA_exponent": 0.4},
+            "primary 1800 L/min and h ~ flow^0.4": {"fws_flow_Lpm": 1800.0, "UA_exponent": 0.4},
+            "base, keeping a spare pump (<= 1200 L/min)": {"keep_spare": True}}
 Tmax = {k: max_facility_temperature("Cu_diamond_pin", **v) for k, v in variants.items()}
 cu, cuw = fws[PLATES[0]], fws[PLATES[1]]
 fig, (a, b) = plt.subplots(1, 2, figsize=(10, 4.4))

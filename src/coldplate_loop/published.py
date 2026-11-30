@@ -18,6 +18,10 @@ XDU1350 = {
     "max_electrical_kW": {2: 13.7, 3: 20.5},   # at maximum flow and external dp
     "primary_dp_kPa": 84.0,                     # at 1200 L/min, 20 % glycol, 27 C (facility side only)
     "primary_flow_Lpm": None,                   # NOT stated in the datasheet
+    # Run modes (datasheet "Pump Redundancy: Dual pump (N+1), triple pump (N) run modes"): three pumps fitted;
+    # the nominal point runs two with the third as a spare, the maximum point runs all three with none spare.
+    # The two-pump curve is not published, so the nominal flow is the highest flow shown with a spare.
+    "spare_pump_flow_Lpm": 1200.0,
     "notes": ("External dp = pressure available at the CDU secondary ports, net of the CDU's own "
               "internal losses. Datasheet text lists 320 gpm in one place and 317 gpm in the spec table. "
               "One point per pump count: a single curve through both points is an interpolation."),

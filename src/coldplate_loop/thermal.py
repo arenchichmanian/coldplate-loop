@@ -46,8 +46,9 @@ class ThermalConfig:
     T_fws_in: float = 30.0                       # C, facility water supply to the CDU
     fws_flow_Lpm: float = 1800.0                 # facility water flow
     UA_kW_per_K: float = 170.0                   # ASSUMED CDU plate-HX conductance (at UA_ref_flow_Lpm)
-    UA_flow_exponent: float = 0.0                # UA ~ (TCS flow / UA_ref_flow)^exponent; 0 = constant (default)
-    UA_ref_flow_Lpm: float = 1200.0
+    UA_flow_exponent: float = 0.0                # film coefficient on each side ~ flow^exponent; 0 = constant UA (default)
+    UA_ref_flow_Lpm: float = 1200.0              # flow on both sides at which UA = UA_kW_per_K (rating point)
+    UA_tcs_share: float = 0.5                    # ASSUMED share of the HX thermal resistance on the TCS side at the rating point
     pump_efficiency: float = 0.60                # ASSUMED wire-to-fluid shaft efficiency; shaft power heats the fluid
     # cold plate (ASSUMED)
     R_cond: float = 0.0060                       # K/W junction-to-plate-surface (die, TIM, lid) + base conduction
@@ -63,8 +64,9 @@ class ThermalConfig:
         problems = []
         if not np.all(np.isfinite(p)) or np.any(p < 0.0):
             problems.append(f"rack_power_kW must be finite and >= 0 (got {self.rack_power_kW})")
-        if not -20.0 <= self.T_fws_in <= 90.0:
-            problems.append(f"T_fws_in = {self.T_fws_in} C is outside the PG25/water property range used (-20..90 C)")
+        if not 0.0 < self.T_fws_in <= 90.0:
+            problems.append(f"T_fws_in = {self.T_fws_in} C is outside 0..90 C: the facility side is modelled as "
+                            "water, which freezes at 0 C (issue #33), and PG25 property data end at 100 C")
         for name in ("fws_flow_Lpm", "UA_kW_per_K", "UA_ref_flow_Lpm", "q_ref_Lpm"):
             if not getattr(self, name) > 0.0:
                 problems.append(f"{name} must be > 0 (got {getattr(self, name)})")
@@ -72,6 +74,8 @@ class ThermalConfig:
             problems.append(f"pump_efficiency must be in (0, 1] (got {self.pump_efficiency})")
         if self.R_cond < 0.0 or self.R_conv_ref < 0.0:
             problems.append("cold-plate resistances R_cond and R_conv_ref must be >= 0")
+        if not 0.0 <= self.UA_tcs_share <= 1.0:
+            problems.append(f"UA_tcs_share must be in [0, 1] (got {self.UA_tcs_share})")
         if problems:
             raise ValueError("invalid ThermalConfig: " + "; ".join(problems))
 
@@ -110,6 +114,21 @@ class ThermalResult:
         return float(np.nanmax(self.T_chip))
 
 
+def hx_UA_W_per_K(th: ThermalConfig, Q_tcs_m3s: float) -> float:
+    """CDU heat-exchanger UA from a two-film model (issue #31).
+
+    1/UA = (1/UA_ref) [ s (Q_ref/Q_tcs)^n + (1 - s) (Q_ref/Q_fws)^n ]: each side's film resistance scales with
+    its own flow to the power -n (n = UA_flow_exponent), s is the TCS side's share of the resistance at the
+    rating point, and UA = UA_ref when both flows equal Q_ref. n = 0 gives a constant UA (the baseline).
+    """
+    if Q_tcs_m3s <= 0.0:
+        return 0.0
+    n = th.UA_flow_exponent
+    q_ref = th.UA_ref_flow_Lpm * LPM
+    r = th.UA_tcs_share * (q_ref / Q_tcs_m3s) ** n + (1.0 - th.UA_tcs_share) * (th.UA_ref_flow_Lpm / th.fws_flow_Lpm) ** n
+    return th.UA_kW_per_K * 1e3 / r
+
+
 def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
                   tol: float = 1e-6, max_iter: int = 50) -> ThermalResult:
     N = cfg.n_racks
@@ -137,7 +156,7 @@ def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
         Q_hx = Q_it + Q_pump
 
         Cmin, Cmax = min(C_tcs, C_f), max(C_tcs, C_f)
-        UA = th.UA_kW_per_K * 1e3 * (Q_tot / (th.UA_ref_flow_Lpm * LPM)) ** th.UA_flow_exponent
+        UA = hx_UA_W_per_K(th, Q_tot)
         NTU = UA / Cmin
         eps = eps_counterflow(NTU, Cmin / Cmax)
         T_sup = th.T_fws_in + Q_hx / (eps * Cmin) - Q_hx / C_tcs

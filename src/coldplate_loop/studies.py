@@ -109,7 +109,7 @@ def facility_sweep(T_fws_C, plate: str = "Cu_diamond_pin", fws_flow_Lpm: float |
 
 
 def max_facility_temperature(plate: str = "Cu_diamond_pin", fws_flow_Lpm: float | None = None,
-                             UA_exponent: float = 0.0, **kw):
+                             UA_exponent: float = 0.0, keep_spare: bool = False, **kw):
     """Highest facility water temperature meeting the sourced limits, and which limit binds.
 
     Returns (T_fws_max, binding); see facility_limit for the binding values. T_fws_max is nan
@@ -117,14 +117,15 @@ def max_facility_temperature(plate: str = "Cu_diamond_pin", fws_flow_Lpm: float 
     """
     cfg, th = datasheet_configs(plate, **kw)
     th = replace(th, UA_flow_exponent=UA_exponent, fws_flow_Lpm=fws_flow_Lpm or th.fws_flow_Lpm)
-    T, binding, _ = facility_limit(cfg, th)
+    T, binding, _ = facility_limit(cfg, th, keep_spare=keep_spare)
     return T, binding
 
 
-LIMITS = ("supply 45 C", "CDU maximum", "pump capacity")
+LIMITS = ("supply 45 C", "CDU maximum", "pump capacity", "spare pump")
+SPARE_PUMP_FLOW_Lpm = pub.XDU1350["spare_pump_flow_Lpm"]   # above this the CDU runs all three pumps (no spare, issue #39)
 
 
-def limit_margins(c: ControlledResult) -> tuple[float, float, float]:
+def limit_margins(c: ControlledResult, keep_spare: bool = False) -> tuple[float, ...]:
     """Margin to each sourced limit, in LIMITS order: positive inside the limit, zero on it, negative past it.
 
     Each margin is a fraction of its own limit, so binding_limit can compare them: in raw units
@@ -134,19 +135,24 @@ def limit_margins(c: ControlledResult) -> tuple[float, float, float]:
     Pump: 1 - speed while the pump can still deliver the Lenovo flow; once it saturates (speed = 100 %)
     it becomes -shortfall, the fraction of the required flow not delivered. Both are zero at the
     saturation point, so the margin is continuous and the root-find can treat it like the others.
+    keep_spare adds the spare-pump margin: the TCS flow must stay at or below SPARE_PUMP_FLOW_Lpm, the highest
+    flow the XDU1350 is rated for with one of its three pumps as a spare (issue #39).
     """
     pump = -c.flow_shortfall_pct / 100.0 if c.pump_limited else 1.0 - c.speed
-    return ((SUPPLY_LIMIT_C - c.thermal.T_sup) / SUPPLY_LIMIT_C,
-            (CDU_MAX_kW - c.thermal.Q_hx_W / 1e3) / CDU_MAX_kW,
-            pump)
+    m = ((SUPPLY_LIMIT_C - c.thermal.T_sup) / SUPPLY_LIMIT_C,
+         (CDU_MAX_kW - c.thermal.Q_hx_W / 1e3) / CDU_MAX_kW,
+         pump)
+    if keep_spare:
+        m += ((SPARE_PUMP_FLOW_Lpm - c.thermal.hyd.flow_Lpm("pump")) / SPARE_PUMP_FLOW_Lpm,)
+    return m
 
 
-def binding_limit(c: ControlledResult) -> str:
+def binding_limit(c: ControlledResult, keep_spare: bool = False) -> str:
     """The limit with the smallest margin, i.e. the one that binds at a root of min(limit_margins)."""
-    return LIMITS[int(np.argmin(limit_margins(c)))]
+    return LIMITS[int(np.argmin(limit_margins(c, keep_spare)))]
 
 
-def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0) -> tuple[float, str, bool]:
+def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0, keep_spare: bool = False) -> tuple[float, str, bool]:
     """Shared core of the facility-temperature limit for an already-built (cfg, th) pair.
 
     Raises T_fws_in until the first of the sourced limits is reached: TCS supply 45 C, CDU maximum,
@@ -154,7 +160,7 @@ def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0) -> tuple[fl
     The search runs from T_min up to the supply limit itself: the supply is always warmer than the
     facility water, so the limit is necessarily reached by then (no hardcoded upper guess, issue #7).
     Returns (T_fws_max, binding, pump_limited):
-      binding 'supply 45 C', 'CDU maximum' or 'pump capacity' when a limit is reached,
+      binding 'supply 45 C', 'CDU maximum', 'pump capacity' (or 'spare pump' with keep_spare) when a limit is reached,
       'infeasible' (T = nan) when the limits are violated even at T_min (e.g. too many racks).
     pump_limited is evaluated at T_fws_max. Used by max_facility_temperature and the Monte Carlo
     (uncertainty.evaluate) so both report the same quantity (issue #4).
@@ -165,14 +171,15 @@ def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0) -> tuple[fl
     def solve(T):
         return floors.solve(cfg, replace(th, T_fws_in=T))
 
-    T, status = bracketed_root(lambda t: min(limit_margins(solve(t))), T_min, SUPPLY_LIMIT_C, xtol)
+    T, status = bracketed_root(lambda t: min(limit_margins(solve(t), keep_spare)), T_min, SUPPLY_LIMIT_C, xtol)
     if status == "infeasible":
         return T, "infeasible", bool(solve(T_min).pump_limited)
     c = solve(T)
-    return T, binding_limit(c), bool(c.pump_limited)
+    return T, binding_limit(c, keep_spare), bool(c.pump_limited)
 
 
-def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: float = 400.0, **kw) -> tuple[float, str]:
+def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: float = 400.0, keep_spare: bool = False,
+                    **kw) -> tuple[float, str]:
     """Heat the loop can reject at a given facility temperature, derived from the UA model (issue #13).
 
     Raises the per-rack load until the first sourced limit binds: supply 45 C, the 2912 kW published
@@ -189,11 +196,11 @@ def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: flo
     def solve(P):
         return floors.solve(cfg, replace(th, rack_power_kW=P))
 
-    P, status = bracketed_root(lambda P: min(limit_margins(solve(P))), 1.0, P_max_kW, xtol=0.5)
+    P, status = bracketed_root(lambda P: min(limit_margins(solve(P), keep_spare)), 1.0, P_max_kW, xtol=0.5)
     if status == "infeasible":
         return 0.0, "infeasible"
     c = solve(P)
-    binding = "beyond search range" if status == "never binds" else binding_limit(c)
+    binding = "beyond search range" if status == "never binds" else binding_limit(c, keep_spare)
     return n_live * P, binding
 
 
@@ -230,7 +237,8 @@ THROTTLE_C = 90.0   # ASSUMED chip/plate temperature where GPU throttling starts
 
 
 def operating_state(row: dict) -> str:
-    """Worst limit a solved case hits, in order of severity."""
+    """Worst limit a solved case hits, in order of severity. 'OK, no spare pump': within every limit, but the
+    flow needs all three CDU pumps (issue #39)."""
     if not row.get("converged", 1.0):
         return "not converged"
     if row["chip_max"] >= THROTTLE_C:
@@ -241,6 +249,8 @@ def operating_state(row: dict) -> str:
         return "supply > 45 C"
     if row["duty_kW"] > CDU_MAX_kW:
         return "CDU > maximum"
+    if row["total_Lpm"] > SPARE_PUMP_FLOW_Lpm:
+        return "OK, no spare pump"
     return "OK"
 
 

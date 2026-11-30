@@ -2,10 +2,8 @@
 
 For each primary flow, raises the facility water temperature until the first limit binds (supply 45 C,
 CDU maximum, or pump capacity). Two assumptions for the CDU heat exchanger UA: fixed (as in the
-baseline) and UA ~ (TCS flow)^0.5, i.e. the secondary-side film coefficient improving with the
-higher TCS flow the controller pumps at warm water (the model's UA_flow_exponent; it does not
-scale UA with the facility flow itself, so the benefit of more facility flow shown here comes
-only from its larger heat capacity rate). Usage:  python scripts/run_facility_flow.py
+baseline), and a two-film exchanger whose film coefficient on each side scales with that side's
+flow^0.5 (thermal.hx_UA_W_per_K, pinned to 342 kW/K at 1200 L/min on both sides; issue #31). Usage:  python scripts/run_facility_flow.py
 """
 
 import csv
@@ -33,7 +31,7 @@ for n, style in ((0.0, "-"), (0.5, "--")):
         binds.append(b)
         rows.append(dict(fws_flow_Lpm=q, UA_exponent=n, T_fws_max=T, binding=b))
         print(f"UA exp {n}: {q:6.0f} L/min -> {T:6.2f} C ({b})")
-    ax.plot(flows, Ts, style, marker="o", ms=4, label="UA fixed" if n == 0 else f"UA ~ (TCS flow)^{n:g}")
+    ax.plot(flows, Ts, style, marker="o", ms=4, label="UA fixed" if n == 0 else f"two-film UA, h ~ flow^{n:g} on each side")
 ax.axvline(1200.0, color="0.4", ls=":", lw=1)
 ax.text(1215, ax.get_ylim()[0] + 0.3, "baseline assumption\n1200 L/min", fontsize=8, color="0.3")
 ax.set(xlabel="Facility (primary) water flow [L/min]", ylabel="Highest allowed facility water supply [C]",

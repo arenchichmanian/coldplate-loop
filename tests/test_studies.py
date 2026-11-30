@@ -139,3 +139,13 @@ def test_pump_margin_is_continuous_at_saturation():
     at_cdu = SimpleNamespace(thermal=SimpleNamespace(T_sup=37.8, Q_hx_W=(CDU_MAX_kW - 1.0) * 1e3),
                              speed=0.53, pump_limited=False, flow_shortfall_pct=0.0)
     assert binding_limit(at_cdu) == "CDU maximum"
+
+
+@pytest.mark.slow
+def test_keeping_a_spare_pump_caps_the_facility_temperature():
+    """Issue #39: with the TCS flow held at the 1200 L/min two-pump rating, the limit is the spare pump."""
+    from coldplate_loop.studies import max_facility_temperature
+    T3, b3 = max_facility_temperature()
+    T2, b2 = max_facility_temperature(keep_spare=True)
+    assert b3 == "supply 45 C" and T3 == pytest.approx(38.77, abs=0.05)
+    assert b2 == "spare pump" and T2 == pytest.approx(36.78, abs=0.05)
