@@ -80,11 +80,11 @@ RESULT_KEYS = ("T_fws_max", "cdu_binding", "pump_binding", "infeasible", "pump_l
 def _evaluate_safe(p: dict) -> tuple[dict, str | None]:
     """One sample, in a worker process or in the serial loop. Returns (result row, failure reason or None).
 
-    The network warm start (network._LAST_X) is cleared first so every sample starts from the same
-    state: without this, a sample's solver path (and its last digits) would depend on which samples
-    ran before it in the same process, and serial and parallel runs would differ.
+    The network warm start is cleared first so every sample starts from the same state: without this,
+    a sample's solver path (and its last digits) would depend on which samples ran before it in the
+    same process, and serial and parallel runs would differ.
     """
-    network._LAST_X.clear()
+    network.clear_warm_start()
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)      # a non-converged solve counts as failed
