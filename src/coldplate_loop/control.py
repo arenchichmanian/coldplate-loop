@@ -31,6 +31,7 @@ receiving a result that only looks valid.
 
 from __future__ import annotations
 
+import math
 import warnings
 from dataclasses import dataclass, replace
 
@@ -39,11 +40,11 @@ from scipy.optimize import brentq
 from . import published as pub
 from .calibration import required_rack_flow_Lpm
 from .fluids import coolant
-from .loop import LoopConfig, build_tcs_loop
+from .loop import LPM, LoopConfig, build_tcs_loop
+from .thermal import ThermalConfig, ThermalResult, solve_thermal
 
 MIN_STEP_K = 0.05   # smallest march step
 MAX_STEP_K = 1.0    # largest march step: fixed points closer than this could be missed
-from .thermal import ThermalConfig, ThermalResult, solve_thermal
 
 
 class ConvergenceWarning(RuntimeWarning):
@@ -60,13 +61,27 @@ def total_flow_Lpm(cfg: LoopConfig, speed: float) -> float:
 
 
 def speed_for_total_flow(cfg: LoopConfig, target_Lpm: float, speed_max: float = 1.0) -> tuple[float, bool]:
-    """Pump speed that gives target total flow. Returns (speed, feasible); infeasible -> (speed_max, False)."""
-    if total_flow_Lpm(cfg, speed_max) < target_Lpm:
+    """Pump speed that gives target total flow. Returns (speed, feasible); infeasible -> (speed_max, False).
+
+    One hydraulic solve (issue #22): the pump edge is held at the target flow, which gives the pressure
+    rise the loop needs at that flow (a point on the system curve). The pump curve
+    c0 s^2 + c1 s Q + c2 Q|Q| = dp_needed is then a quadratic in s, solved directly. This replaces a
+    bracketed search on speed that needed about 11 network solves.
+    """
+    if target_Lpm <= 0.0:
+        return 0.05, True
+    Q = target_Lpm * LPM
+    sol = build_tcs_loop(cfg).solve(fixed_flow={"pump": Q}, Q_guess=Q / cfg.n_racks)
+    if not sol.converged:
+        raise RuntimeError(f"hydraulic network solve did not converge at {target_Lpm:.0f} L/min "
+                           f"(residual {sol.residual_norm:.2e})")
+    dp_needed = -sol.edge_dp("pump")                  # pressure rise the pump must supply at Q
+    p = cfg.pump
+    a, b, c = p.c0, p.c1 * Q, p.c2 * Q * abs(Q) - dp_needed
+    s = (-b + math.sqrt(b * b - 4.0 * a * c)) / (2.0 * a)
+    if s > speed_max:
         return speed_max, False
-    lo = 0.05
-    if total_flow_Lpm(cfg, lo) > target_Lpm:
-        return lo, True
-    return float(brentq(lambda s: total_flow_Lpm(cfg, s) - target_Lpm, lo, speed_max, xtol=1e-9)), True
+    return max(float(s), 0.05), True
 
 
 def required_speed_for_supply(cfg: LoopConfig, T_supply_C: float) -> tuple[float, bool]:
@@ -96,7 +111,8 @@ class ControlledResult:
 
 
 def solve_controlled(cfg: LoopConfig, th: ThermalConfig, speed_max: float = 1.0,
-                     tol: float = 1e-3, max_iter: int = 40, warn: bool = True) -> ControlledResult:
+                     tol: float = 1e-3, max_iter: int = 40, warn: bool = True,
+                     T_floor: float | None = None) -> ControlledResult:
     """Pump speed and loop state at the fixed point T_sup = g(T_sup) (see module docstring).
 
     g(T): required flow at supply T -> pump speed -> thermal solve -> new supply temperature.
@@ -124,7 +140,17 @@ def solve_controlled(cfg: LoopConfig, th: ThermalConfig, speed_max: float = 1.0,
         return cache[T][0].T_sup - T
 
     # March up from the facility temperature to the FIRST sign change of f (lowest fixed point, issue #25).
-    L, fL = T_lo, f(T_lo)                              # f(T_lo) > 0: the supply is warmer than the facility water
+    L, fL = T_lo, None
+    if T_floor is not None and T_lo < T_floor < T_hi:
+        # Warm start (issue #22). Valid only if T_floor is the lowest fixed point of a case with no more
+        # load and no warmer facility water: g(T) only rises with load and facility temperature, so f is
+        # then positive everywhere below T_floor and the climb can start there. If f(T_floor) <= 0 the
+        # premise was broken and the climb starts from the facility temperature as usual.
+        f_floor = f(T_floor)
+        if f_floor > 0.0:
+            L, fL = T_floor, f_floor
+    if fL is None:
+        fL = f(T_lo)                                   # f(T_lo) > 0: the supply is warmer than the facility water
     Lp = fp = None
     T_root = None
     while it < max_iter:

@@ -64,13 +64,35 @@ def _row(c: ControlledResult, th, extra=None):
     return d
 
 
+class _Floors:
+    """Safe warm starts for solve_controlled within one study (issue #22).
+
+    Remembers (load, facility temperature) -> supply temperature for solved cases. For a new case the
+    floor is the highest supply among remembered cases with no more load and no warmer facility water;
+    solve_controlled can start its climb there without skipping the lowest fixed point (issue #25)."""
+
+    def __init__(self):
+        self.seen: list[tuple[float, float, float]] = []
+
+    def floor(self, P: float, T_fws: float) -> float | None:
+        ok = [T for (p, t, T) in self.seen if p <= P and t <= T_fws]
+        return max(ok) if ok else None
+
+    def solve(self, cfg, th, **kw):
+        P = float(np.max(th.rack_power_kW))
+        c = solve_controlled(cfg, th, T_floor=self.floor(P, th.T_fws_in), **kw)
+        if c.converged and np.ndim(th.rack_power_kW) == 0:
+            self.seen.append((P, th.T_fws_in, c.thermal.T_sup))
+        return c
+
+
 def load_sweep(rack_power_kW, plate: str = "Cu_diamond_pin", **kw):
     """Liquid load per rack swept; flow follows the Lenovo requirement (defined at full load, so conservative at part load)."""
     cfg, th = datasheet_configs(plate, **kw)
-    out = []
+    out, floors = [], _Floors()
     for P in rack_power_kW:
         t = replace(th, rack_power_kW=float(P))
-        out.append(_row(solve_controlled(cfg, t), t, {"P_rack_kW": float(P)}))
+        out.append(_row(floors.solve(cfg, t), t, {"P_rack_kW": float(P)}))
     return out
 
 
@@ -79,10 +101,10 @@ def facility_sweep(T_fws_C, plate: str = "Cu_diamond_pin", fws_flow_Lpm: float |
     """Facility water supply temperature swept at nominal load. Approach is measured against the swept temperature."""
     cfg, th = datasheet_configs(plate, **kw)
     th = replace(th, UA_flow_exponent=UA_exponent, fws_flow_Lpm=fws_flow_Lpm or th.fws_flow_Lpm)
-    out = []
+    out, floors = [], _Floors()
     for T in T_fws_C:
         t = replace(th, T_fws_in=float(T))
-        out.append(_row(solve_controlled(cfg, t), t, {"T_fws": float(T)}))
+        out.append(_row(floors.solve(cfg, t), t, {"T_fws": float(T)}))
     return out
 
 
@@ -137,9 +159,11 @@ def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0) -> tuple[fl
     pump_limited is evaluated at T_fws_max. Used by max_facility_temperature and the Monte Carlo
     (uncertainty.evaluate) so both report the same quantity (issue #4).
     """
+    floors = _Floors()
+
     @cache   # the bracket check and brentq evaluate the same endpoints, and the root is solved again below
     def solve(T):
-        return solve_controlled(cfg, replace(th, T_fws_in=T))
+        return floors.solve(cfg, replace(th, T_fws_in=T))
 
     T, status = bracketed_root(lambda t: min(limit_margins(solve(t))), T_min, SUPPLY_LIMIT_C, xtol)
     if status == "infeasible":
@@ -159,9 +183,11 @@ def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: flo
     th = replace(th, T_fws_in=float(T_fws_C))
     n_live = cfg.n_racks - len(set(cfg.blocked_racks))
 
+    floors = _Floors()
+
     @cache   # the bracket check and brentq evaluate the same endpoints, and the root is solved again below
     def solve(P):
-        return solve_controlled(cfg, replace(th, rack_power_kW=P))
+        return floors.solve(cfg, replace(th, rack_power_kW=P))
 
     P, status = bracketed_root(lambda P: min(limit_margins(solve(P))), 1.0, P_max_kW, xtol=0.5)
     if status == "infeasible":

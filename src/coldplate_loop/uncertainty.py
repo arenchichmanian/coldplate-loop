@@ -84,7 +84,7 @@ def run(n: int = 200, seed: int = 0):
             with warnings.catch_warnings():
                 warnings.simplefilter("error", RuntimeWarning)      # a non-converged solve counts as failed
                 results.append(evaluate(p))
-        except (ValueError, RuntimeError, ArithmeticError) as e:
+        except (ValueError, RuntimeError, ArithmeticError, RuntimeWarning) as e:   # RuntimeWarning: raised above
             failures.append((i, f"{type(e).__name__}: {e}"[:200]))
             results.append({k: (1.0 if k == "failed" else float("nan")) for k in RESULT_KEYS})
     return params, results, failures

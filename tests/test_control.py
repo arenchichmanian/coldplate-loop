@@ -71,3 +71,28 @@ def test_lowest_of_several_fixed_points_is_returned(configs):
     c = solve_controlled(cfg, th)
     assert c.converged and not c.out_of_spec_supply
     assert c.thermal.T_sup == pytest.approx(36.23, abs=0.02)
+
+
+def test_direct_pump_speed_delivers_the_target_flow(configs):
+    """Issue #22: the speed from the pump-curve quadratic, run back through the network, gives the target."""
+    from coldplate_loop.control import total_flow_Lpm
+    cfg, _ = configs
+    for target in (600.0, 819.0, 1500.0):
+        s, ok = speed_for_total_flow(cfg, target)
+        assert ok and total_flow_Lpm(cfg, s) == pytest.approx(target, rel=1e-6)
+    s, ok = speed_for_total_flow(cfg, 5000.0)                       # beyond the pump: flagged, capped
+    assert not ok and s == 1.0
+
+
+@pytest.mark.slow
+def test_warm_start_from_a_lower_case_gives_the_same_answer(configs):
+    """Issue #22: starting the climb at the answer of a lower-load case changes nothing (issue #25 case)."""
+    cfg, th = configs
+    lower = solve_controlled(cfg, replace(th, T_fws_in=32.0, rack_power_kW=250.0))
+    th_hi = replace(th, T_fws_in=32.0, rack_power_kW=278.955)
+    cold = solve_controlled(cfg, th_hi)
+    warm = solve_controlled(cfg, th_hi, T_floor=lower.thermal.T_sup)
+    assert warm.thermal.T_sup == pytest.approx(cold.thermal.T_sup, abs=0.01)    # solver tolerance: |f| < 1e-3 K, slope ~0.15
+    assert warm.thermal.T_sup == pytest.approx(36.23, abs=0.02)
+    bad = solve_controlled(cfg, th_hi, T_floor=47.0)                # floor above the answer: detected, ignored
+    assert bad.thermal.T_sup == pytest.approx(36.23, abs=0.02)

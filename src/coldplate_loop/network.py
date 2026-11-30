@@ -25,6 +25,11 @@ from scipy.optimize import root
 
 from .fluids import Fluid
 
+# Warm start (issue #22): the last converged solution of each network layout (same nodes, edges,
+# closed edges and fixed-flow edges). The network has one solution, so starting from a nearby one
+# changes only how fast Powell gets there, not where. A failed warm start falls back to a cold start.
+_LAST_X: dict[tuple, np.ndarray] = {}
+
 
 @dataclass
 class Edge:
@@ -77,7 +82,7 @@ class Network:
         return list(seen)
 
     def solve(self, fixed_flow: dict[str, float] | None = None,
-              Q_guess: dict[str, float] | float = 1e-3) -> Solution:
+              Q_guess: dict[str, float] | float = 1e-3, warm: bool = True) -> Solution:
         fixed_flow = fixed_flow or {}
         nodes = self.nodes
         if self.ref_node not in nodes:
@@ -111,17 +116,24 @@ class Network:
                     r[n_p + k] = (p[e.n_from] - p[e.n_to] - dp) * 1e-3
             return r
 
-        x0 = np.zeros(n_p + n_q)
+        x_cold = np.zeros(n_p + n_q)
         for k, e in enumerate(edges):
             g = Q_guess.get(e.name, 1e-3) if isinstance(Q_guess, dict) else Q_guess
-            x0[n_p + k] = 0.0 if e.closed else g * 1e3
+            x_cold[n_p + k] = 0.0 if e.closed else g * 1e3
+        layout = (tuple(free_nodes), tuple((e.name, e.n_from, e.n_to, e.closed) for e in edges),
+                  tuple(sorted(fixed_flow)))
+        x0 = _LAST_X.get(layout, x_cold) if warm else x_cold
 
         sol = root(residual, x0, method="hybr", options={"xtol": 1e-12})
+        if x0 is not x_cold and np.linalg.norm(residual(sol.x)) > 1e-6:
+            sol = root(residual, x_cold, method="hybr", options={"xtol": 1e-12})   # warm start failed: cold start
         if np.linalg.norm(residual(sol.x)) > 1e-6:
             alt = root(residual, sol.x, method="lm", options={"xtol": 1e-14, "ftol": 1e-14})
             if np.linalg.norm(residual(alt.x)) < np.linalg.norm(residual(sol.x)):
                 sol = alt
         res_norm = float(np.linalg.norm(residual(sol.x)))
+        if res_norm < 1e-6:
+            _LAST_X[layout] = sol.x.copy()
         p, Q = unpack(sol.x)
         return Solution(
             flows={e.name: float(Q[k]) for k, e in enumerate(edges)},
