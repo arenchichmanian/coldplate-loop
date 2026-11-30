@@ -42,5 +42,5 @@ facility 32 -> 38 C with speed 0.41 -> 0.78,T_sup,0.339,0.54
 facility 32 -> 38 C with speed 0.41 -> 0.78,T_ret,0.421,0.57
 facility 32 -> 38 C with speed 0.41 -> 0.78,T_plate_max,0.803,1.65
 OUT OF RANGE: pump to 5 % (trip-like),T_sup,22.679,44.12
-OUT OF RANGE: pump to 5 % (trip-like),T_ret,57.492,154.93
+OUT OF RANGE: pump to 5 % (trip-like),T_ret,57.491,154.93
 OUT OF RANGE: pump to 5 % (trip-like),T_plate_max,196.628,384.88
