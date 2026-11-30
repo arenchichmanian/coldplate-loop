@@ -2,4 +2,8 @@
 # commit: git commit the script ran at; "+dirty" means there were uncommitted changes to tracked files,
 # so the outputs may not match that commit exactly. A script with no line here last ran before this file
 # existed, so the code behind its outputs is unknown. Regenerate everything with `make results`.
+run_facility_flow  commit=a87a5bf+dirty  date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
+run_flow_temperature commit=a87a5bf+dirty  date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
+run_operating_map  commit=a87a5bf+dirty  date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
+run_pump_speeds    commit=a87a5bf+dirty  date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_uncertainty    commit=c990571+dirty  date=2026-11-29  python=3.12.2 numpy=2.3.2 scipy=1.16.1 matplotlib=3.10.5 CoolProp=8.0.0

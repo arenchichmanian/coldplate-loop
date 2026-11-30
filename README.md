@@ -28,14 +28,17 @@ everything else stays assumed and is labelled. Nothing here is a claim about a s
 
 ```bash
 pip install -e ".[dev]"            # model, tests and lint; add ",neural" (".[dev,neural]") for the neural-ODE ROM (PyTorch)
-pytest                             # 60 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients (~40 s)
-pytest -m slow                     # 25 slow tests: studies, Monte Carlo, ROMs, estimator, MPC (~8 min)
-pytest -m ""                       # all 85 tests
+pytest                             # 75 fast tests: hand-calc, energy balances, published-data checks, cold plates, transients, input checks (~20 s)
+pytest -m slow                     # 27 slow tests: studies, Monte Carlo, ROMs, estimator, MPC (~3 min)
+pytest -m ""                       # all 102 tests (GitHub Actions runs the fast ones on every push, all of them weekly)
 ruff check .                       # lint (rules in pyproject.toml); `pre-commit install` runs it on every commit
 make results                       # rerun every script below except run_rom_neural (long); results/PROVENANCE.txt records the commit behind each one
 python scripts/run_hydraulics.py   # operating points, writes results/*.png
 python scripts/run_pump_speeds.py  # calibrated pump at several speeds vs system curve
 python scripts/run_flow_temperature.py  # control fixed point: Lenovo flow demand vs loop response
+python scripts/run_operating_map.py      # load x facility temperature map of limits (~4 min)
+python scripts/run_facility_flow.py      # allowed facility temperature vs facility flow (~2 min)
+python cfd/pinfin_cell/run_case.py       # OpenFOAM 2D check of the pin-fin correlation (needs OpenFOAM + gmsh)
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
 python scripts/run_studies.py      # load, facility water temperature, pump and branch failure studies
@@ -262,6 +265,40 @@ Rack 4 blocked with the pump speed held at 41 % (no re-control): total flow fall
 
 ![failure cases](results/study_failure.png)
 
+### 4. Operating map: load x facility water temperature
+
+`scripts/run_operating_map.py` solves 675 cases (40-300 kW per rack, 18-42 °C facility water) with the controller and
+colours each by the worst limit it reaches: GPU throttling (chip at or above an ASSUMED 90 °C), pump at 100 %,
+supply above 45 °C, CDU above its 2912 kW maximum.
+
+![operating map](results/operating_map.png)
+
+Reading: at the 121.5 kW design load the loop is within limits from 18 °C up to about 39 °C facility water. Load
+headroom is set by the chips, not the CDU: throttling starts at about 125-150 kW per rack. Colder facility water does
+not always help. Below about 28 °C the Lenovo table asks for less flow (59 L/min per rack at 25 °C against 89 at
+35 °C), the cold plates lose performance with it, and the chips run hotter than at 30 °C. The table is built around
+the return temperature, not the chip temperature.
+
+### 5. Facility water flow (unpublished) against the allowed facility temperature
+
+![facility flow](results/facility_flow_limit.png)
+
+The XDU1350 datasheet does not give the primary flow; the baseline assumes 1200 L/min. The allowed facility water
+temperature is 25.9 °C at 600 L/min, 38.8 °C at 1200, 41.7 °C at 1800 and 42.7 °C at 2400 (UA fixed); letting UA
+grow with the TCS flow adds 0.1-0.6 K. Below about 1000 L/min every 100 L/min costs more than 1 K, which is why this
+parameter dominates the Monte Carlo spread. The 45 °C supply limit binds everywhere.
+
+### 6. The control fixed point and a tipping point
+
+![flow vs supply temperature, many cases](results/flow_vs_supply_temperature_cases.png)
+
+Each panel draws the Lenovo flow demand against the supply temperature the loop produces at each flow. Where
+they cross is the operating point. As load rises (left) the crossing slides up the demand curve until, at
+**300.6 kW per rack** (32 °C facility water), the low crossing disappears and the operating point jumps from 40.0
+to 47.3 °C: past the 40 °C row of the Lenovo table the demand rises faster than the loop's response. Between about
+270 and 300 kW per rack there are three crossings (issue #25); the solver returns the lowest. This is 2.5 times the
+design load and beyond the CDU maximum, so it matters for robustness of the solver, not for the design.
+
 ### Caveats on the studies
 
 1. Flow follows a control law I assumed (Lenovo's requirement at the current supply temperature). A real CDU may control on pressure or return temperature instead.
@@ -269,6 +306,19 @@ Rack 4 blocked with the pump speed held at 41 % (no re-control): total flow fall
 3. Facility flow and UA flow-dependence are unpublished or assumed (table above).
 4. Chip temperatures use lab-plate resistance bounds extrapolated below the tested flow range, an assumed flow exponent and 72 equal plates per rack. They are estimates, not GB300 predictions, and are not used as limits.
 5. The blocked-branch case holds pump speed; a controller would speed up and raise the survivors' flow further.
+
+### 7. CFD check of the pin-fin correlation (OpenFOAM, 2D)
+
+![pin-fin CFD](results/cfd_pinfin_nusselt.png)
+
+A 2D OpenFOAM slice through 16 rows of the calibrated pin bank (details and limits in
+[cfd/pinfin_cell/README.md](cfd/pinfin_cell/README.md)). At the design point (Re 301) the Zukauskas correlation used
+by the model is about 20 % above the 2D CFD (Nu 19.6 against 15.5 on the finest of three meshes), and the gap does
+not close with refinement. The flow dependence is close (Nu ~ Re^0.34 in the CFD, Re^0.40 in the correlation). Since
+the plate is calibrated to the published resistance, the correlation sets how resistance changes with flow, not its
+level. The CFD pressure drop (49 Pa per row, about 3.0 kPa for a 75 mm plate) is the right size against the
+published 4.15 kPa, an independent check on the fitted pin diameter. At Re 600 the pin wakes shed and the steady 2D
+model no longer applies.
 
 ## Transients (step 6a)
 
@@ -399,5 +449,6 @@ results/              figures
 ## Roadmap
 
 4. Close the remaining gaps: cold-plate R and dp over the real operating flow range, rack connection hardware, XDU1350 primary flow, part-speed pump data.
-6. Transients, throttling, bilinear and neural-ODE ROMs, Kalman filter, Monte Carlo, pin-fin plate: done. MPC with the filter as observer: done. Next: CFD of one pin-fin unit cell; measured loop data.
-7. CFD (OpenFOAM conjugate heat transfer) of one channel / pin-fin unit cell, and of a rack manifold for flow distribution across plates.
+6. Transients, throttling, bilinear and neural-ODE ROMs, Kalman filter, Monte Carlo, pin-fin plate: done. MPC with the filter as observer: done. Operating map, facility-flow study, input checks and CI: done. Next: measured loop data.
+7. CFD: 2D pin-fin bank check done (cfd/pinfin_cell). Next: transient and 3D conjugate pin-fin cell, and a rack manifold for flow distribution across plates.
+8. Hourly weather study (dry-cooler hours per year against the facility-water limit): needs an hourly weather file for the site.
