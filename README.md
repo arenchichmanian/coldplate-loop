@@ -143,6 +143,13 @@ Controlled baseline (10 racks, 121.5 kW liquid each, 32 °C facility water): the
 ![CDU curve](results/cdu_curve_vs_datasheet.png)
 ![rack curve](results/rack_curve_vs_lenovo.png)
 
+Each rack is treated as one lumped hydraulic element, Δp = a·Q^1.90, fitted to Lenovo's rack-level data: nothing
+inside the rack (trays, manifolds, cold plates) is resolved. This is the liquid-side counterpart of the rack-level
+black box model (RBBM) used in air-side data-centre CFD, which Gong et al. compare with server-level black box
+(SBBM) and server-level porous-medium (SPMM) rack models against measurements (*Energy and Buildings* 359,
+117302, 2026, doi:10.1016/j.enbuild.2026.117302). A server-level (tray-level) model would need tray dp-flow
+curves, which Lenovo does not publish.
+
 ### Open gaps (what this does NOT validate)
 
 1. **Rack figures come from one document, for the GB300.** The coolant behind Lenovo's table is not stated (water recommended, PG25 allowed); the model uses PG25 properties but applies the curve without viscosity correction.
