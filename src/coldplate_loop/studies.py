@@ -224,3 +224,36 @@ def blocked_branch(rack: int = 4, plate: str = "Cu_diamond_pin", **kw):
     base = solve_controlled(cfg, th)
     c = replace(cfg, blocked_racks=(rack,), pump=replace(cfg.pump, speed=base.speed))
     return base.thermal, solve_thermal(c, th), rack - 1, base.speed
+
+
+THROTTLE_C = 90.0   # ASSUMED chip/plate temperature where GPU throttling starts (same as transient.TransientConfig)
+
+
+def operating_state(row: dict) -> str:
+    """Worst limit a solved case hits, in order of severity."""
+    if not row.get("converged", 1.0):
+        return "not converged"
+    if row["chip_max"] >= THROTTLE_C:
+        return "GPU throttling"
+    if row["pump_limited"]:
+        return "pump at 100 %"
+    if row["T_sup"] > SUPPLY_LIMIT_C:
+        return "supply > 45 C"
+    if row["duty_kW"] > CDU_MAX_kW:
+        return "CDU > maximum"
+    return "OK"
+
+
+def operating_map(rack_power_kW, T_fws_C, plate: str = "Cu_diamond_pin", **kw):
+    """Grid of load per rack x facility water temperature; each case solved with the controller and
+    labelled by operating_state. Solved in ascending order so every case can warm-start (_Floors)."""
+    cfg, th = datasheet_configs(plate, **kw)
+    floors, out = _Floors(), []
+    for T in sorted(T_fws_C):
+        for P in sorted(rack_power_kW):
+            t = replace(th, T_fws_in=float(T), rack_power_kW=float(P))
+            c = floors.solve(cfg, t, warn=False)
+            row = _row(c, t, {"P_rack_kW": float(P), "T_fws": float(T), "converged": float(c.converged)})
+            row["state"] = operating_state(row)
+            out.append(row)
+    return out
