@@ -4,11 +4,11 @@
 # existed, so the code behind its outputs is unknown. Regenerate everything with `make results`.
 run_climate_energy commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_climate_flow   commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
-run_estimator      commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
+run_estimator      commit=c34bd8a        date=2026-11-30  python=3.12.2 numpy=2.3.2 scipy=1.16.1 matplotlib=3.10.5 CoolProp=8.0.0
 run_facility_flow  commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_flow_temperature commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_hydraulics     commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
-run_mpc            commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
+run_mpc            commit=c34bd8a        date=2026-11-30  python=3.12.2 numpy=2.3.2 scipy=1.16.1 matplotlib=3.10.5 CoolProp=8.0.0
 run_operating_map  commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_pump_speeds    commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_rom            commit=6098904        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0

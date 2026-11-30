@@ -1,7 +1,7 @@
 quantity,value
-max supply [C],45.4
-max plate [C],60.867
-return at end of half-load plateau [C],43.951
-return 300 s after facility step [C],55.41
+max supply [C],45.259
+max plate [C],60.959
+return at end of half-load plateau [C],44.051
+return 300 s after facility step [C],55.474
 speed after facility step,0.87
 return estimate RMSE [K],0.198
