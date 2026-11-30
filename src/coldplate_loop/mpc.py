@@ -135,13 +135,16 @@ class ClosedLoopResult:
 
 
 def closed_loop(m: LoopTransient, rom: LinearROM, cfg: MPCConfig, schedule, t_end: float,
-                sigma_meas: float = 0.3, seed: int = 0, P0: float = 1.0, q_process: float = 0.05) -> ClosedLoopResult:
+                sigma_meas: float = 0.3, seed: int = 0, P0: float = 1.0, q_process: float = 0.0,
+                q_dist: float = 0.02) -> ClosedLoopResult:
     """Run the full model as plant with MPC + Kalman filter in the loop, 1 s steps.
 
     schedule: list of (t, P_frac, T_fws) disturbances, first at t = 0.
     The filter is the shared estimator.KalmanFilter. It starts from the steady state the plant is
     known to start in, so its initial covariance P0 is small (1 K^2) where kalman_filter, which starts
-    from raw measurements, uses 25 K^2.
+    from raw measurements, uses 25 K^2. The filter's estimated facility-temperature offset is added to
+    the known facility temperature in the MPC's predictions (offset-free MPC, issue #46): the model
+    mismatch lives in that offset, not in the ROM state.
     """
     rng = np.random.default_rng(seed)
     y = m.initial_state()
@@ -149,7 +152,7 @@ def closed_loop(m: LoopTransient, rom: LinearROM, cfg: MPCConfig, schedule, t_en
     mpc = MPC(rom, cfg)
     st = m.steady.thermal
     kf = KalmanFilter(rom, np.tile([st.T_sup, st.T_ret, st.T_chip_max], rom.d).astype(float),
-                      P0=P0, q_process=q_process, sigma_meas=sigma_meas, measured=(0, 1))
+                      P0=P0, q_process=q_process, sigma_meas=sigma_meas, measured=(0, 1), q_dist=q_dist)
     rows = []
     t = 0.0
     sched = sorted(schedule)
@@ -159,7 +162,7 @@ def closed_loop(m: LoopTransient, rom: LinearROM, cfg: MPCConfig, schedule, t_en
         floor = 0.0
         if cfg.lenovo_floor:
             floor = m.tables["base"].speed_for_rack(required_rack_flow_Lpm(float(kf.z[0])) * LPM, m.N)
-        s_cmd = mpc.plan(kf.z, s_cmd, P_frac, T_fws, s_floor=floor)
+        s_cmd = mpc.plan(kf.z, s_cmd, P_frac, T_fws + kf.input_offset[1], s_floor=floor)
         # --- plant: one second with the commanded speed
         u = Inputs(np.full(m.N, P_frac), T_fws, s_cmd=s_cmd)   # plant keeps its configured pump lag (10 s), as in training (#45)
         sol = solve_ivp(m.rhs, (t, t + 1.0), y, args=(u,), method="BDF", rtol=1e-6, atol=1e-6)

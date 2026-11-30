@@ -1,5 +1,7 @@
 """Kalman filter on the bilinear ROM: estimate the unmeasured hottest-plate temperature from noisy supply and
 return sensors, on the matched plant and on a mismatched one (HX UA falling with flow, 1800 L/min facility flow).
+The filter carries the model mismatch as a facility-temperature offset (default); the earlier filter with process
+noise on the ROM state is run too, for comparison (issue #46).
 
 Usage:  python scripts/run_estimator.py   (writes results/estimator.png, results/estimator_summary.csv)
 """
@@ -31,16 +33,19 @@ th2 = replace(th, UA_flow_exponent=0.4, fws_flow_Lpm=1800.0)
 m2 = LoopTransient(cfg, th2, TransientConfig(controller="fixed"), solve_controlled(cfg, th2), m.tables)
 plants = {"matched plant (as trained)": simulate_open_loop(m, sched, 2400.0),
           "mismatched plant (UA ~ flow^0.4, facility 1800 L/min)": simulate_open_loop(m2, sched, 2400.0)}
-SIG, QP = 0.3, 0.05
+SIG = 0.3
+FILTERS = {"Kalman filter": {},                                               # facility-offset disturbance (default)
+           "Kalman, state noise": dict(disturbance_inputs=(), q_unmeasured=0.0, q_process=0.05)}   # previous filter (issue #46)
 rows = []
 fig, axes = plt.subplots(2, 2, figsize=(11, 7.5))
 for col, (name, (U, Y, res)) in enumerate(plants.items()):
-    kf = kalman_filter(rom, U, Y, sigma_meas=SIG, q_process=QP, seed=1)
+    kfs = {lab: kalman_filter(rom, U, Y, sigma_meas=SIG, seed=1, **kw) for lab, kw in FILTERS.items()}
+    kf, old = kfs["Kalman filter"], kfs["Kalman, state noise"]
     ol = rom.predict(U, Y[:5])
-    for lab, Yp in (("open-loop ROM", ol), ("Kalman filter", kf.y_hat)):
+    for lab, Yp in [("open-loop ROM", ol)] + [(lab, r.y_hat) for lab, r in kfs.items()]:
         e = Yp[50:] - Y[50:]
         rm, bias = np.sqrt((e**2).mean(0)), e.mean(0)
-        print(f"{name:52s} {lab:14s} RMSE " + " ".join(f"{v:5.2f}" for v in rm) + "  bias " + " ".join(f"{v:+5.2f}" for v in bias))
+        print(f"{name:52s} {lab:19s} RMSE " + " ".join(f"{v:5.2f}" for v in rm) + "  bias " + " ".join(f"{v:+5.2f}" for v in bias))
         for n_, v, b in zip(OUTPUT_NAMES, rm, bias):
             rows.append((name, lab, n_, round(float(v), 3), round(float(b), 3)))
     a, b = axes[0, col], axes[1, col]
@@ -52,10 +57,16 @@ for col, (name, (U, Y, res)) in enumerate(plants.items()):
     a.grid(alpha=0.3)
     a.legend(fontsize=7)
     b.plot(res.t, Y[:, 2], color="C2", lw=1.4, label="hottest plate, full model (not measured)")
+    b.plot(res.t, old.y_hat[:, 2], color="0.7", lw=0.8, label="Kalman, state noise (previous)")
     b.plot(res.t, ol[:, 2], "k--", lw=1, label="open-loop ROM")
     b.plot(res.t, kf.y_hat[:, 2], "r-", lw=1, label="Kalman estimate")
     sd = np.sqrt(kf.P_diag[:, 2])
     b.fill_between(res.t, kf.y_hat[:, 2] - 2 * sd, kf.y_hat[:, 2] + 2 * sd, color="r", alpha=0.15, label="±2σ (filter's own)")
+    # zoom to the scored window (t >= 50 s): the filter's start-up would otherwise set the axis to hundreds of K
+    w = res.t >= 50.0
+    seen = np.concatenate([Y[w, 2], ol[w, 2], kf.y_hat[w, 2], old.y_hat[w, 2]])
+    b.set_ylim(seen.min() - 2.0, seen.max() + 2.0)
+    b.axvspan(0.0, 50.0, color="0.85", alpha=0.6, lw=0, label="filter start-up (not scored)")
     b.set(xlabel="Time [s]", ylabel="Hottest plate [°C]")
     b.grid(alpha=0.3)
     b.legend(fontsize=7)
