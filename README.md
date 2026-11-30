@@ -39,6 +39,7 @@ python scripts/run_flow_temperature.py  # control fixed point: Lenovo flow deman
 python scripts/run_operating_map.py      # load x facility temperature map of limits (~4 min)
 python scripts/run_facility_flow.py      # allowed facility temperature vs facility flow (~2 min)
 python scripts/run_climate_energy.py     # Hrazdan: dry-cooler hours, plant electricity and water
+python scripts/run_climate_flow.py       # Hrazdan: yearly electricity vs facility water flow (~3 min)
 python cfd/pinfin_cell/run_case.py       # OpenFOAM 2D check of the pin-fin correlation (needs OpenFOAM + gmsh)
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
@@ -341,6 +342,18 @@ Reading: in Hrazdan's climate a dry cooler covers essentially the whole year, so
 evaporating about 18,000 m3 of water (1.7 L per kWh of heat) and needing freeze protection in winter. Running the
 facility water warmer does not pay here: the outdoor air is already cold enough, and warmer water makes the
 Lenovo control ask for more flow, so the CDU pump draws about 7 times more (affinity law, power ~ speed^3).
+
+**What the unpublished facility flow costs** (`scripts/run_climate_flow.py`):
+
+![facility flow energy](results/climate_flow_hrazdan.png)
+
+For each facility flow the facility water temperature is found that holds the rack supply at 33 °C (baseline) or
+45 °C (limit), and the Hrazdan year is run for the dry cooler with trim chiller. Less flow needs colder water
+(780 trim-chiller hours at 600 L/min against 32 at 1200); more flow costs primary pumping, ASSUMED to scale with
+flow cubed from 4.3 kW at 1200 L/min. The minimum is about **50 MWh/yr at 1000 L/min** for a 33 °C supply, against
+62 MWh/yr at the assumed 1200 L/min and 323 MWh/yr at 2400. Holding the supply at the 45 °C limit costs more every
+time (117-400 MWh/yr), because the CDU pump runs at 87 %. The dry-cooler model sets its approach on the supply only,
+so it does not credit the hotter return water at low flow; the low-flow side is therefore pessimistic.
 
 ## Transients (step 6a)
 

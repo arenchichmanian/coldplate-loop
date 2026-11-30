@@ -9,7 +9,7 @@
 
 PYTHON ?= python3
 SCRIPTS := run_hydraulics run_pump_speeds run_flow_temperature run_thermal run_validation run_studies run_operating_map \
-           run_facility_flow run_climate_energy run_transient run_rom run_estimator run_mpc
+           run_facility_flow run_climate_energy run_climate_flow run_transient run_rom run_estimator run_mpc
 
 .PHONY: results results-neural $(SCRIPTS) run_uncertainty run_rom_neural report cfd test test-all lint
 

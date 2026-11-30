@@ -1,0 +1,83 @@
+"""Hrazdan: what the unpublished facility water flow costs in plant electricity over a year.
+
+For each facility (primary) flow, finds the facility water temperature that holds the rack supply at a
+target, then runs the Hrazdan year (climate.annual) for a dry cooler with trim chiller. Less flow means
+colder facility water for the same rack supply (fewer free-cooling hours, harder-working fans); more flow
+means more primary pumping (affinity law: power ~ flow^3 against the same piping, ASSUMED 4.3 kW at
+1200 L/min). Two targets: the 33.0 C baseline supply, and the 45 C limit.
+
+Usage:  python scripts/run_climate_flow.py   (about 3 minutes)
+"""
+
+import csv
+from dataclasses import replace
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+from coldplate_loop.calibration import datasheet_configs
+from coldplate_loop.climate import Plant, annual, synthetic_year
+from coldplate_loop.control import solve_controlled
+from coldplate_loop.studies import bracketed_root
+
+OUT = Path(__file__).resolve().parents[1] / "results"
+OUT.mkdir(exist_ok=True)
+cfg, th0 = datasheet_configs("Cu_diamond_pin")
+years = [synthetic_year(seed=s) for s in range(20)]
+base = Plant()
+flows = np.arange(600.0, 2401.0, 200.0)
+
+rows = []
+for target in (33.0, 45.0):
+    for F in flows:
+        th = replace(th0, fws_flow_Lpm=float(F))
+        T_fws, status = bracketed_root(
+            lambda T: target - solve_controlled(cfg, replace(th, T_fws_in=T), warn=False).thermal.T_sup,
+            10.0, target, xtol=0.01)
+        if status != "ok":
+            continue
+        c = solve_controlled(cfg, replace(th, T_fws_in=T_fws))
+        plant = replace(base, primary_pump_kW=base.primary_pump_kW * (F / 1200.0) ** 3)
+        res = [annual(T, c.thermal.Q_hx_W / 1e3, T_fws, c.thermal.Q_pump_W / 1e3, plant) for T in years]
+        med = {k: float(np.median([r[k] for r in res])) for k in ("dry_MWh", "dry_trim_h", "dry_trim_MWh")}
+        fan = med["dry_MWh"] - med["dry_trim_MWh"] - (plant.primary_pump_kW + c.thermal.Q_pump_W / 1e3) * 8.76
+        row = dict(target_supply_C=target, fws_flow_Lpm=F, T_fws_C=T_fws, cdu_pump_kW=c.thermal.Q_pump_W / 1e3,
+                   primary_pump_kW=plant.primary_pump_kW, total_MWh=med["dry_MWh"], trim_h=med["dry_trim_h"],
+                   trim_MWh=med["dry_trim_MWh"], fans_MWh=fan,
+                   pumps_MWh=(plant.primary_pump_kW + c.thermal.Q_pump_W / 1e3) * 8.76)
+        rows.append(row)
+        print(f"supply {target:.0f} C, flow {F:5.0f} L/min: facility water {T_fws:5.2f} C, "
+              f"trim {row['trim_h']:4.0f} h, total {row['total_MWh']:6.1f} MWh/yr "
+              f"(fans {fan:5.1f}, pumps {row['pumps_MWh']:5.1f}, trim {row['trim_MWh']:5.1f})", flush=True)
+
+with open(OUT / "climate_flow_hrazdan.csv", "w", newline="") as fh:
+    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+    w.writeheader()
+    w.writerows(rows)
+
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.4))
+for target, col in ((33.0, "C0"), (45.0, "C3")):
+    r = [x for x in rows if x["target_supply_C"] == target]
+    F = [x["fws_flow_Lpm"] for x in r]
+    a1.plot(F, [x["T_fws_C"] for x in r], "o-", color=col, ms=4, label=f"rack supply held at {target:.0f} C")
+    a2.plot(F, [x["total_MWh"] for x in r], "o-", color=col, ms=4, lw=2, label=f"total, supply {target:.0f} C")
+    a2.plot(F, [x["pumps_MWh"] for x in r], ":", color=col, lw=1.2, label="  pumps (CDU + primary)")
+    a2.plot(F, [x["fans_MWh"] + x["trim_MWh"] for x in r], "--", color=col, lw=1.2, label="  fans + trim chiller")
+    k = int(np.argmin([x["total_MWh"] for x in r]))
+    a2.plot(F[k], r[k]["total_MWh"], "*", color="k", ms=12, zorder=5)
+for a in (a1, a2):
+    a.axvline(1200, color="0.5", ls=":", lw=1)
+    a.grid(alpha=0.3)
+a1.set(xlabel="Facility water flow [L/min]", ylabel="Facility water supply needed [C]",
+       title="Facility water the CDU needs, by facility flow")
+a1.legend(fontsize=8)
+a2.set(xlabel="Facility water flow [L/min]", ylabel="Electricity [MWh/yr]", ylim=(0, None),
+       title="Hrazdan, dry cooler + trim: yearly electricity (star = minimum)")
+a2.legend(fontsize=7, ncol=2)
+fig.tight_layout()
+fig.savefig(OUT / "climate_flow_hrazdan.png", dpi=150)
+print("wrote results/climate_flow_hrazdan.png and .csv")
