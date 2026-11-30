@@ -18,6 +18,11 @@ mass balance. The square system is solved with scipy.optimize.root
 
 from __future__ import annotations
 
+import os
+import threading
+from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -25,10 +30,75 @@ from scipy.optimize import root
 
 from .fluids import Fluid
 
-# Warm start (issue #22): the last converged solution of each network layout (same nodes, edges,
-# closed edges and fixed-flow edges). The network has one solution, so starting from a nearby one
-# changes only how fast Powell gets there, not where. A failed warm start falls back to a cold start.
-_LAST_X: dict[tuple, np.ndarray] = {}
+
+class _WarmStartCache:
+    """Last converged solution of each network layout (same nodes, edges, closed edges, fixed-flow edges).
+
+    Warm start (issue #22): the network has one solution, so starting from a nearby one changes only how
+    fast Powell gets there, not where; a failed warm start falls back to a cold start. It is process-local
+    state, so a solve's starting point depends on what this process solved before (issue #37). To check a
+    result without it, or to make runs independent of order:
+      * clear_warm_start()                  forget every stored solution
+      * with cold_start(): ...              no warm start (and nothing stored) inside the block
+      * set_warm_start(False)               off for the rest of the process
+      * COLDPLATE_WARM_START=0              off from the start (environment variable)
+      * Network.solve(warm=False)           one cold solve
+    Bounded to MAX_LAYOUTS (least recently used dropped) and guarded by a lock, so threads can share it.
+    """
+
+    MAX_LAYOUTS = 64
+
+    def __init__(self) -> None:
+        self._x: OrderedDict[tuple, np.ndarray] = OrderedDict()
+        self._lock = threading.Lock()
+        self.enabled = os.environ.get("COLDPLATE_WARM_START", "1").strip().lower() not in ("0", "false", "no", "off")
+
+    def get(self, layout: tuple) -> np.ndarray | None:
+        with self._lock:
+            x = self._x.get(layout)
+            if x is not None:
+                self._x.move_to_end(layout)
+                x = x.copy()
+            return x
+
+    def put(self, layout: tuple, x: np.ndarray) -> None:
+        with self._lock:
+            self._x[layout] = x.copy()
+            self._x.move_to_end(layout)
+            while len(self._x) > self.MAX_LAYOUTS:
+                self._x.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._x.clear()
+
+    def __len__(self) -> int:
+        return len(self._x)
+
+
+_LAST_X = _WarmStartCache()
+
+
+def clear_warm_start() -> None:
+    """Forget every stored network solution: the next solve of each layout starts cold."""
+    _LAST_X.clear()
+
+
+def set_warm_start(enabled: bool) -> bool:
+    """Turn the network warm start on or off for this process. Returns the previous setting."""
+    previous, _LAST_X.enabled = _LAST_X.enabled, bool(enabled)
+    return previous
+
+
+@contextmanager
+def cold_start() -> Iterator[None]:
+    """Solve without the warm start inside the block (nothing is read or stored), e.g. to check a result.
+    Not for use while other threads are solving: the switch is process-wide."""
+    previous = set_warm_start(False)
+    try:
+        yield
+    finally:
+        set_warm_start(previous)
 
 
 @dataclass
@@ -122,7 +192,9 @@ class Network:
             x_cold[n_p + k] = 0.0 if e.closed else g * 1e3
         layout = (tuple(free_nodes), tuple((e.name, e.n_from, e.n_to, e.closed) for e in edges),
                   tuple(sorted(fixed_flow)))
-        x0 = _LAST_X.get(layout, x_cold) if warm else x_cold
+        use_warm = warm and _LAST_X.enabled
+        x_warm = _LAST_X.get(layout) if use_warm else None
+        x0 = x_cold if x_warm is None else x_warm
 
         sol = root(residual, x0, method="hybr", options={"xtol": 1e-12})
         if x0 is not x_cold and np.linalg.norm(residual(sol.x)) > 1e-6:
@@ -132,8 +204,8 @@ class Network:
             if np.linalg.norm(residual(alt.x)) < np.linalg.norm(residual(sol.x)):
                 sol = alt
         res_norm = float(np.linalg.norm(residual(sol.x)))
-        if res_norm < 1e-6:
-            _LAST_X[layout] = sol.x.copy()
+        if res_norm < 1e-6 and _LAST_X.enabled:
+            _LAST_X.put(layout, sol.x)
         p, Q = unpack(sol.x)
         return Solution(
             flows={e.name: float(Q[k]) for k, e in enumerate(edges)},

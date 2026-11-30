@@ -124,6 +124,7 @@ python scripts/run_uncertainty.py  # Monte Carlo over assumed parameters (~3 min
 | File | Checks |
 |---|---|
 | `test_hydraulics.py` | hand calculation of one rack branch, mass conservation, laminar and Moody limits, pump and affinity laws |
+| `test_network.py` | warm and cold network starts agree; the warm-start cache can be cleared, disabled and is bounded |
 | `test_thermal.py` | energy balance closure, ε-NTU limits and LMTD cross-check, rack ΔT, chip temperature |
 | `test_validation.py` | agreement with the published data points |
 | `test_control.py` | convergence is reported; the lowest fixed point is returned; warm starts agree with cold starts |
