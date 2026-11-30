@@ -35,6 +35,7 @@ ruff check .                       # lint (rules in pyproject.toml); `pre-commit
 make results                       # rerun every script below except run_rom_neural (long); results/PROVENANCE.txt records the commit behind each one
 python scripts/run_hydraulics.py   # operating points, writes results/*.png
 python scripts/run_pump_speeds.py  # calibrated pump at several speeds vs system curve
+python scripts/run_flow_temperature.py  # control fixed point: Lenovo flow demand vs loop response
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
 python scripts/run_studies.py      # load, facility water temperature, pump and branch failure studies
@@ -70,6 +71,13 @@ about 0.41³ ≈ 7 % of full-speed hydraulic power:
 | 100 % | 2051 | 173 | 205.1 |
 
 ![pump speeds vs system curve](results/pump_speeds_vs_system_curve.png)
+
+The pump controller's fixed point drawn the same way: the flow Lenovo asks for at each supply temperature
+(demand) against the supply the loop produces when that flow is pumped (response). The crossing is the
+operating point. At 278.955 kW/rack the curves cross three times (36.2, 41.0 and 46.2 C); the solver returns
+the lowest (issue #25).
+
+![flow vs supply temperature](results/flow_vs_supply_temperature.png)
 
 Reading: with the rack branch (~77 kPa at 150 L/min) dominating the pressure budget, the header only adds a few
 kPa of imbalance, so direct return spreads flow by ~2.5 % and reverse return by ~0.9 %. Blocking one rack drops the total flow
@@ -377,7 +385,7 @@ The facility-water limit is driven almost entirely by the unpublished facility-s
 src/coldplate_loop/   fluids.py  components.py  network.py  loop.py  thermal.py  published.py  calibration.py  control.py  studies.py  transient.py  scenarios.py  rom.py  rom_neural.py  coldplate.py  estimator.py  uncertainty.py  mpc.py
 docs/                 report.tex -> report.pdf (technical report, LaTeX; `make` in docs/)
 tests/                test_hydraulics.py  test_thermal.py  test_validation.py  test_studies.py  test_transient.py  test_rom.py  test_rom_neural.py  test_coldplate.py  test_estimator.py  test_uncertainty.py  test_mpc.py
-scripts/              run_hydraulics.py  run_pump_speeds.py  run_thermal.py  run_validation.py  run_studies.py  run_transient.py  run_rom.py  run_rom_neural.py  run_estimator.py  run_uncertainty.py  run_mpc.py
+scripts/              run_hydraulics.py  run_pump_speeds.py  run_flow_temperature.py  run_thermal.py  run_validation.py  run_studies.py  run_transient.py  run_rom.py  run_rom_neural.py  run_estimator.py  run_uncertainty.py  run_mpc.py
 results/              figures
 ```
 
