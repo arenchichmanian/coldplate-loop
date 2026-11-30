@@ -1,25 +1,25 @@
 quantity,value,unit
-return before step up,39.156,C
-return at end of full-load plateau,55.23,C
-return 95 % settle time after step up,132.0,s
-plate max during full load,80.859,C
-return-PI without flow floor: low-load pump speed,9.558,%
-return-PI without flow floor: plate peak after step up,164.621,C
-C_plate=300 J/K: initial plate heating rate,4.886,K/s
-C_plate=300 J/K: time to +20 K / +40 K,4.5,s / 9 s
-surviving racks' flow after blockage,85.453,L/min
-C_plate=1000 J/K: initial plate heating rate,1.5,K/s
-C_plate=1000 J/K: time to +20 K / +40 K,14.0,s / 29 s
-with throttling: rack 4 plate at +300 s,114.087,C
-with throttling: rack 4 stuck coolant at +300 s,93.57,C
+return before step up,39.325,C
+return at end of full-load plateau,55.255,C
+return 95 % settle time after step up,133.0,s
+plate max during full load,60.872,C
+return-PI without flow floor: low-load pump speed,9.726,%
+return-PI without flow floor: plate peak after step up,82.279,C
+C_plate=300 J/K: initial plate heating rate,3.976,K/s
+C_plate=300 J/K: time to +20 K / +40 K,6.0,s / 19 s
+surviving racks' flow after blockage,90.164,L/min
+C_plate=1000 J/K: initial plate heating rate,1.371,K/s
+C_plate=1000 J/K: time to +20 K / +40 K,18.0,s / 44 s
+with throttling: rack 4 plate at +300 s,119.691,C
+with throttling: rack 4 stuck coolant at +300 s,116.474,C
 with throttling: rack 4 power at +300 s,12.15,kW
 time for flow to fall below 10 %,11.5,s
-time to +20 K on the hottest plate,9.5,s
-rack coolant max at +60 s,85.534,C
-with throttling: hottest plate at +240 s,108.006,C
-with throttling: hottest rack coolant at +240 s,87.337,C
+time to +20 K on the hottest plate,14.0,s
+rack coolant max at +60 s,105.152,C
+with throttling: hottest plate at +240 s,113.235,C
+with throttling: hottest rack coolant at +240 s,110.018,C
 with throttling: total IT power at +240 s,121.5,kW
-TCS supply before / after,33.014,C -> 43.35 C
-supply 95 % settle time,165.0,s
-pump speed before / after,41.094,% -> 78 %
-return before / after,55.236,C -> 54.87 C
+TCS supply before / after,34.198,C -> 45.28 C
+supply 95 % settle time,152.0,s
+pump speed before / after,43.279,% -> 87 %
+return before / after,55.261,C -> 55.53 C
