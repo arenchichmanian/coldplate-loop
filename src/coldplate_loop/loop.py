@@ -73,6 +73,21 @@ class LoopConfig:
     rack_curve: CurveResistance | None = None  # measured whole-rack dp-flow curve; replaces the itemised branch hardware
 
     def __post_init__(self) -> None:
+        if not (isinstance(self.n_racks, (int, np.integer)) and self.n_racks >= 1):
+            raise ValueError(f"n_racks must be a whole number >= 1 (got {self.n_racks})")
+        if self.return_type not in ("direct", "reverse"):
+            raise ValueError(f"return_type must be 'direct' or 'reverse' (got {self.return_type!r})")
+        positive = ("main_diameter", "hose_diameter", "hx_rated_flow_Lpm", "qd_rated_flow_Lpm",
+                    "plate_rated_flow_Lpm", "plates_per_rack")
+        non_negative = ("main_segment_length", "main_roughness", "tee_K", "cdu_pipe_length", "hx_rated_dp_kPa",
+                        "hose_length", "hose_roughness", "hose_K_fittings", "qd_rated_dp_kPa", "rack_manifold_K",
+                        "plate_rated_dp_kPa")
+        bad_pos = [n for n in positive if not getattr(self, n) > 0]
+        bad_nn = [n for n in non_negative if not getattr(self, n) >= 0]
+        if bad_pos or bad_nn or self.pump.speed < 0:
+            raise ValueError("invalid LoopConfig: " + ", ".join(
+                [f"{n} must be > 0" for n in bad_pos] + [f"{n} must be >= 0" for n in bad_nn]
+                + (["pump speed must be >= 0"] if self.pump.speed < 0 else [])))
         bad = [i for i in self.blocked_racks if not 1 <= i <= self.n_racks]
         if bad:
             raise ValueError(f"blocked_racks {bad} outside 1..{self.n_racks}")

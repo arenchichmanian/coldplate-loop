@@ -56,6 +56,25 @@ class ThermalConfig:
     R_flow_exponent: float = -0.8                # R_conv ~ (q/q_ref)^exponent: -0.8 turbulent-pipe scaling (assumed), 0 laminar channels
     T_chip_limit: float = 85.0                   # C, ASSUMED case-temperature limit
 
+    def __post_init__(self) -> None:
+        """Reject inputs with no physical meaning before they reach a solver (they would otherwise
+        surface as a CoolProp range error or a non-converged root-find far from the cause)."""
+        p = np.atleast_1d(np.asarray(self.rack_power_kW, dtype=float))
+        problems = []
+        if not np.all(np.isfinite(p)) or np.any(p < 0.0):
+            problems.append(f"rack_power_kW must be finite and >= 0 (got {self.rack_power_kW})")
+        if not -20.0 <= self.T_fws_in <= 90.0:
+            problems.append(f"T_fws_in = {self.T_fws_in} C is outside the PG25/water property range used (-20..90 C)")
+        for name in ("fws_flow_Lpm", "UA_kW_per_K", "UA_ref_flow_Lpm", "q_ref_Lpm"):
+            if not getattr(self, name) > 0.0:
+                problems.append(f"{name} must be > 0 (got {getattr(self, name)})")
+        if not 0.0 < self.pump_efficiency <= 1.0:
+            problems.append(f"pump_efficiency must be in (0, 1] (got {self.pump_efficiency})")
+        if self.R_cond < 0.0 or self.R_conv_ref < 0.0:
+            problems.append("cold-plate resistances R_cond and R_conv_ref must be >= 0")
+        if problems:
+            raise ValueError("invalid ThermalConfig: " + "; ".join(problems))
+
     def powers_W(self, n: int) -> np.ndarray:
         if isinstance(self.rack_power_kW, (int, float)):
             return np.full(n, float(self.rack_power_kW) * 1e3)

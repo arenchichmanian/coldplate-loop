@@ -5,9 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from coldplate_loop.calibration import datasheet_configs
-from coldplate_loop.control import ConvergenceWarning, solve_controlled, speed_for_total_flow, solve_thermal
-from coldplate_loop.calibration import required_rack_flow_Lpm
+from coldplate_loop.calibration import datasheet_configs, required_rack_flow_Lpm
+from coldplate_loop.control import ConvergenceWarning, solve_controlled, solve_thermal, speed_for_total_flow
 from coldplate_loop.fluids import coolant
 
 
