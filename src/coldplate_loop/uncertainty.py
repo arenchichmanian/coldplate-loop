@@ -12,16 +12,20 @@ the headline study: supply <= 45 C, CDU duty <= the 2912 kW published maximum an
 whichever binds first; with flags for a CDU bind, a pump bind, an infeasible sample and for the pump
 running out of capacity at that temperature), then baseline supply, return, pump speed, CDU duty and hottest chip at 32 C
 facility water. A sample whose solve fails is recorded as failed (NaN outputs, reason kept) and the
-run continues (issue #7).
+run continues (issue #7). Samples are independent and run in parallel processes (issue #21); each one
+starts from a cleared network warm start, so the results do not depend on n_jobs or on sample order.
 """
 
 from __future__ import annotations
 
+import os
 import warnings
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 
 import numpy as np
 
+from . import network
 from . import published as pub
 from .calibration import datasheet_configs
 from .control import solve_controlled
@@ -73,18 +77,36 @@ RESULT_KEYS = ("T_fws_max", "cdu_binding", "pump_binding", "infeasible", "pump_l
                "duty_kW", "chip_max", "pump_limited", "converged", "failed")
 
 
-def run(n: int = 200, seed: int = 0):
+def _evaluate_safe(p: dict) -> tuple[dict, str | None]:
+    """One sample, in a worker process or in the serial loop. Returns (result row, failure reason or None).
+
+    The network warm start (network._LAST_X) is cleared first so every sample starts from the same
+    state: without this, a sample's solver path (and its last digits) would depend on which samples
+    ran before it in the same process, and serial and parallel runs would differ.
+    """
+    network._LAST_X.clear()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)      # a non-converged solve counts as failed
+            return evaluate(p), None
+    except (ValueError, RuntimeError, ArithmeticError, RuntimeWarning) as e:   # RuntimeWarning: raised above
+        return {k: (1.0 if k == "failed" else float("nan")) for k in RESULT_KEYS}, f"{type(e).__name__}: {e}"[:200]
+
+
+def run(n: int = 200, seed: int = 0, n_jobs: int | None = None):
     """Evaluate n samples. A sample that raises (fluid-property range, failed network solve) is kept
     as a failed row with NaN outputs, so one bad sample cannot abort a long run.
+    n_jobs: worker processes (None = all cores, 1 = serial in this process). Results are in sample
+    order and identical for any n_jobs. With n_jobs > 1 a calling script must put its top-level code
+    under `if __name__ == "__main__":`, because spawned workers re-import it (the macOS default).
     Returns (params, results, failures) with failures = [(index, reason), ...]."""
     params = sample_parameters(n, seed)
-    results, failures = [], []
-    for i, p in enumerate(params):
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error", RuntimeWarning)      # a non-converged solve counts as failed
-                results.append(evaluate(p))
-        except (ValueError, RuntimeError, ArithmeticError, RuntimeWarning) as e:   # RuntimeWarning: raised above
-            failures.append((i, f"{type(e).__name__}: {e}"[:200]))
-            results.append({k: (1.0 if k == "failed" else float("nan")) for k in RESULT_KEYS})
+    n_jobs = min(n_jobs or os.cpu_count() or 1, max(n, 1))
+    if n_jobs == 1:
+        rows = [_evaluate_safe(p) for p in params]
+    else:
+        with ProcessPoolExecutor(max_workers=n_jobs) as pool:
+            rows = list(pool.map(_evaluate_safe, params))      # map keeps sample order
+    results = [r for r, _ in rows]
+    failures = [(i, why) for i, (_, why) in enumerate(rows) if why is not None]
     return params, results, failures

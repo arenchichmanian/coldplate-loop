@@ -69,7 +69,7 @@ python scripts/run_rom.py          # identify and validate the bilinear reduced-
 python scripts/run_rom_neural.py   # train the neural-ODE ROM and compare (needs the neural extra, ~2 min)
 python scripts/run_estimator.py    # Kalman filter on the bilinear ROM
 python scripts/run_mpc.py          # MPC on the ROM with the filter as observer, full model as plant
-python scripts/run_uncertainty.py  # Monte Carlo over assumed parameters (~12 min)
+python scripts/run_uncertainty.py  # Monte Carlo over assumed parameters (~3 min on 8 cores, runs samples in parallel)
 ```
 
 ## Repository guide: what each file does
@@ -114,7 +114,7 @@ python scripts/run_uncertainty.py  # Monte Carlo over assumed parameters (~12 mi
 | `run_rom_neural.py` | ROM | trains the neural ODE and compares (needs the `neural` extra) |
 | `run_estimator.py` | estimation | Kalman filter demonstration |
 | `run_mpc.py` | control | MPC with the full model as plant |
-| `run_uncertainty.py` | uncertainty | Monte Carlo (~12 min) |
+| `run_uncertainty.py` | uncertainty | Monte Carlo (~3 min on 8 cores) |
 | `run_climate_energy.py` | site study | Hrazdan plant electricity and water |
 | `run_climate_flow.py` | site study | Hrazdan yearly electricity vs facility flow |
 | `write_provenance.py` | tooling | records the commit and library versions behind each result in `results/PROVENANCE.txt` |
@@ -662,7 +662,7 @@ Two findings, both more useful than the controller itself:
 
 ## Uncertainty (Monte Carlo)
 
-`uncertainty.py` draws the assumed parameters (facility flow 1000–1800 L/min, UA exponent 0–0.5, UA ±10 %, liquid fraction 0.85–0.95, plate exponent −0.8 to 0, plate R over the Cu–CuW bounds; uniform, ranges are judgements) and re-solves the steady model: 80 samples in `scripts/run_uncertainty.py` (~12 min). A sample whose solve fails is recorded as failed with its reason and the run continues; samples where the loop cannot meet the limits at any facility temperature are counted as infeasible rather than stopping the run.
+`uncertainty.py` draws the assumed parameters (facility flow 1000–1800 L/min, UA exponent 0–0.5, UA ±10 %, liquid fraction 0.85–0.95, plate exponent −0.8 to 0, plate R over the Cu–CuW bounds; uniform, ranges are judgements) and re-solves the steady model: 80 samples in `scripts/run_uncertainty.py`, evaluated in parallel processes (~3 min on 8 cores, ~12 min serial with `run(n_jobs=1)`); each sample starts from a cleared network warm start, so the results do not depend on the number of processes. A sample whose solve fails is recorded as failed with its reason and the run continues; samples where the loop cannot meet the limits at any facility temperature are counted as infeasible rather than stopping the run.
 
 | Output | 5 % | median | 95 % |
 |---|---|---|---|
