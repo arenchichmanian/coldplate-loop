@@ -17,7 +17,8 @@ compared with the Zukauskas tube-bank correlation that `PinFinColdPlate` uses.
 
 What it shows:
 
-1. **The correlation is about 20 % higher than the 2D CFD at the design point** (Re 301), and the gap does not close
+1. **The correlation is about 20 % higher than the 2D CFD at the lab test point** (Re 301, water at 3 L/min; the loop
+   itself runs the plates at Re ≈ 84 in PG25), and the gap does not close
    with mesh refinement (Nu falls about 4 % per halving of the wall cell, so the converged 2D value is likely a
    little below 15.5). Part of the gap is expected: Zukauskas is fitted to real, 3D, partly unsteady tube banks
    whose wakes mix more than a steady 2D slice allows.

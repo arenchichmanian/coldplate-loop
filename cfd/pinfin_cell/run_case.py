@@ -282,7 +282,7 @@ if __name__ == "__main__":
     ax.plot([r["Re"] for r in coarse], [r["Nu_cfd"] for r in coarse], "x", color="0.4", ms=8,
             label="2D CFD, coarser meshes (D/45, D/90)")
     ax.axvline(301, color="0.5", ls=":", lw=1)
-    ax.text(306, ax.get_ylim()[0] + 1, "design point\nRe 301", fontsize=8, color="0.3")
+    ax.text(306, ax.get_ylim()[0] + 1, "lab test point\nRe 301 (loop: Re ~84)", fontsize=8, color="0.3")
     ax.set(xlabel="Re (pin diameter, max velocity)", ylabel="Nu = hD/k",
            title=f"Staggered pin bank, S/D = 2, water Pr {PR:.2f}, {N_ROWS} rows")
     ax.grid(alpha=0.3)

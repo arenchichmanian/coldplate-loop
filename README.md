@@ -6,7 +6,7 @@ steady heat transfer, pump control, calibration against published Vertiv and Len
 transients, reduced-order models with state estimation and model-predictive control, a 2D CFD check of the cold
 plate, and a site energy/water study. Everything is labelled as published, calibrated, or ASSUMED.
 
-**Author:** Aren Chichmanian · **Licence:** Apache 2.0 · **Report:** [docs/report.pdf](docs/report.pdf) (nine pages, LaTeX source alongside)
+**Author:** Aren Chichmanian · **Licence:** Apache 2.0 · **Report:** [docs/report.pdf](docs/report.pdf) (ten pages, LaTeX source alongside)
 · **Tests:** 104, run on GitHub Actions · **Open issues:** [GitHub issues](https://github.com/arenchichmanian/coldplate-loop/issues)
 
 ## Key results
