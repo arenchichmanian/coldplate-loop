@@ -1,21 +1,24 @@
-# Runs the linter and the fast test suite on every push and pull request.
+# Runs the linter and the fast test suite on every push to main and every pull request.
 # The slow full-model tests (pytest -m slow) run weekly and on demand, so a normal push gets feedback in about a minute.
+# The weekly and on-demand runs also install CPU-only PyTorch so the neural-ODE ROM test runs instead of skipping.
 name: tests
 
 on:
   push:
+    branches: [main]          # PR branches are covered by pull_request; avoids running everything twice
   pull_request:
   workflow_dispatch:          # "Run workflow" button on GitHub
   schedule:
-    - cron: "17 3 * * 1"      # Mondays 03:17 UTC: full suite including slow tests
+    - cron: "17 3 * * 1"      # Mondays 03:17 UTC: full suite including slow tests (forks: enable scheduled workflows in the Actions tab)
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 45       # full suite is ~10 min; stops a hung solve from burning minutes
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.13"]   # oldest supported (requires-python) and newest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,10 +28,13 @@ jobs:
       - name: Install
         run: pip install -e ".[dev]"
       - name: Lint (ruff)
-        run: ruff check src tests scripts
+        run: ruff check .
       - name: Fast tests
         if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         run: pytest -q
+      - name: Install CPU-only PyTorch (neural-ODE ROM test)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: pip install "torch>=2.3" --index-url https://download.pytorch.org/whl/cpu
       - name: All tests (including slow)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: pytest -q -m ""
