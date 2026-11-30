@@ -9,9 +9,21 @@ heat exchanger, so the two are iterated to a fixed point.
 If the pump cannot deliver the requirement even at full speed, it runs at full
 speed and the result is flagged ``pump_limited`` with the flow shortfall.
 
-Convergence: the fixed point T_sup = g(T_sup) is found by a secant iteration on
-g(T) - T (a plain fixed-point iteration creeps towards it at high load, needing
-~60 passes at 300 kW/rack). The result carries ``converged``; if the iteration
+Which fixed point (issue #25): T_sup = g(T_sup) can have more than one solution.
+g rises with T, because warmer supply -> Lenovo asks for more flow -> the CDU
+approach widens, and where the Lenovo table is steep (40-45 C) g rises faster
+than T. At ~280 kW/rack with 32 C facility water there are three: 36.2 C
+(stable), 41.0 C (unstable: any disturbance runs away from it) and 46.2 C
+(beyond the end of the Lenovo table, where the flow is clamped; out of spec).
+``solve_controlled`` always returns the LOWEST one, the state a loop reaches
+when its load ramps up from cold. It marches up from the facility temperature,
+where g(T) - T > 0 always (the supply is warmer than the facility water), and
+takes the first sign change. Each step goes at most to g(L) (a plain
+fixed-point step, which cannot pass the lowest root because g is increasing)
+or a secant estimate, capped at MAX_STEP_K = 1 K, then brentq inside the
+bracket. Two solutions closer together than 1 K could still be missed.
+
+Convergence: the result carries ``converged``; if the iteration
 does not converge, or a hydraulic solve fails, the caller is told (a
 ConvergenceWarning, or a RuntimeError for a failed network solve) instead of
 receiving a result that only looks valid.
@@ -28,6 +40,9 @@ from . import published as pub
 from .calibration import required_rack_flow_Lpm
 from .fluids import coolant
 from .loop import LoopConfig, build_tcs_loop
+
+MIN_STEP_K = 0.05   # smallest march step
+MAX_STEP_K = 1.0    # largest march step: fixed points closer than this could be missed
 from .thermal import ThermalConfig, ThermalResult, solve_thermal
 
 
@@ -85,8 +100,8 @@ def solve_controlled(cfg: LoopConfig, th: ThermalConfig, speed_max: float = 1.0,
     """Pump speed and loop state at the fixed point T_sup = g(T_sup) (see module docstring).
 
     g(T): required flow at supply T -> pump speed -> thermal solve -> new supply temperature.
-    Secant iteration on f(T) = g(T) - T, starting from one plain fixed-point step; if that has not
-    converged after 10 steps, a bracketed search on [T_fws_in, 90 C] (always contains the root).
+    Returns the LOWEST fixed point (see module docstring): march up from T_fws_in to the first sign
+    change of f(T) = g(T) - T, then brentq inside that bracket.
     """
     # supply is above the facility water; properties are evaluated at T + 8 C, and CoolProp's PG25 range ends at 100 C
     T_lo, T_hi = th.T_fws_in, min(th.T_fws_in + 60.0, 90.0)
@@ -98,40 +113,45 @@ def solve_controlled(cfg: LoopConfig, th: ThermalConfig, speed_max: float = 1.0,
         res = solve_thermal(replace(c, pump=replace(c.pump, speed=speed)), th)
         return res, speed, ok
 
-    T0 = th.T_fws_in + 4.0
-    res, speed, ok = g(T0)
-    f0 = res.T_sup - T0
-    T1 = res.T_sup                                     # first step: plain fixed-point update
-    converged = abs(f0) < tol
-    it = 1
-    n_secant = min(10, max_iter)
-    while not converged and it < n_secant:
-        it += 1
-        res, speed, ok = g(T1)
-        f1 = res.T_sup - T1
-        if abs(f1) < tol:
-            converged = True
-            break
-        T2 = T1 - f1 * (T1 - T0) / (f1 - f0) if f1 != f0 else res.T_sup   # secant, else plain step
-        T0, f0, T1 = T1, f1, min(max(T2, T_lo), T_hi)
-    if not converged and it < max_iter:
-        # The secant can overshoot the kink where the Lenovo flow table ends (45 C). Fall back to a
-        # bracketed search: f(T_lo) > 0 because the supply is always warmer than the facility water.
-        evals = {}
+    cache = {}
+    it = 0
 
-        def f(T):
-            nonlocal it
+    def f(T):
+        nonlocal it
+        if T not in cache:                             # brentq re-evaluates the bracket ends: reuse them
             it += 1
-            evals[T] = g(T)
-            return evals[T][0].T_sup - T
+            cache[T] = g(T)
+        return cache[T][0].T_sup - T
 
-        if f(T_hi) < 0.0 and it < max_iter:
+    # March up from the facility temperature to the FIRST sign change of f (lowest fixed point, issue #25).
+    L, fL = T_lo, f(T_lo)                              # f(T_lo) > 0: the supply is warmer than the facility water
+    Lp = fp = None
+    T_root = None
+    while it < max_iter:
+        if abs(fL) < tol:
+            T_root = L
+            break
+        U = L + fL                                     # plain step g(L): cannot pass the lowest root
+        if Lp is not None and fL < fp:                 # secant estimate through the last two points (both below it)
+            U = max(U, L - fL * (L - Lp) / (fL - fp))
+        U = min(max(U, L + MIN_STEP_K), L + MAX_STEP_K, T_hi)
+        fU = f(U)
+        if abs(fU) < tol:
+            T_root = U
+            break
+        if fU < 0.0:                                   # first sign change: the lowest root is in [L, U]
             try:
-                T1 = brentq(f, T_lo, T_hi, xtol=tol / 10, maxiter=max(1, max_iter - it))
-                res, speed, ok = evals.get(T1) or g(T1)
-                converged = abs(res.T_sup - T1) < tol
+                T_root = brentq(f, L, U, xtol=tol / 10, maxiter=max(1, max_iter - it))
             except RuntimeError:
-                pass
+                T_root = U
+            break
+        if U >= T_hi:
+            break
+        Lp, fp, L, fL = L, fL, U, fU
+
+    T1 = T_root if T_root is not None else L
+    res, speed, ok = cache.get(T1) or g(T1)
+    converged = T_root is not None and abs(res.T_sup - T1) < tol
     converged = converged and res.converged
     if not converged and warn:
         warnings.warn(f"solve_controlled did not converge in {it} iterations "
