@@ -34,6 +34,7 @@ pytest -m ""                       # all 85 tests
 ruff check .                       # lint (rules in pyproject.toml); `pre-commit install` runs it on every commit
 make results                       # rerun every script below except run_rom_neural (long); results/PROVENANCE.txt records the commit behind each one
 python scripts/run_hydraulics.py   # operating points, writes results/*.png
+python scripts/run_pump_speeds.py  # calibrated pump at several speeds vs system curve
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
 python scripts/run_studies.py      # load, facility water temperature, pump and branch failure studies
@@ -55,6 +56,20 @@ python scripts/run_uncertainty.py  # Monte Carlo over assumed parameters (~12 mi
 
 ![pump and system curve](results/pump_system_curve.png)
 ![rack flow split](results/rack_flow_split.png)
+
+The figures above use the first, ASSUMED pump curve at full speed. With the published-data configuration
+(XDU1350 curve through its two rating points, Lenovo rack curve, PG25 at 41 C), the controller runs the pump
+at 41 % to deliver the 819 L/min Lenovo asks for at the 33.0 C baseline supply; by the affinity laws that is
+about 0.41³ ≈ 7 % of full-speed hydraulic power:
+
+| Pump speed | Total flow [L/min] | Pump rise [kPa] | Per rack [L/min] |
+|---|---|---|---|
+| 41 % (controlled baseline) | 816 | 30 | 81.6 |
+| 60 % | 1210 | 64 | 121.0 |
+| 80 % | 1629 | 112 | 162.9 |
+| 100 % | 2051 | 173 | 205.1 |
+
+![pump speeds vs system curve](results/pump_speeds_vs_system_curve.png)
 
 Reading: with the rack branch (~77 kPa at 150 L/min) dominating the pressure budget, the header only adds a few
 kPa of imbalance, so direct return spreads flow by ~2.5 % and reverse return by ~0.9 %. Blocking one rack drops the total flow
@@ -362,7 +377,7 @@ The facility-water limit is driven almost entirely by the unpublished facility-s
 src/coldplate_loop/   fluids.py  components.py  network.py  loop.py  thermal.py  published.py  calibration.py  control.py  studies.py  transient.py  scenarios.py  rom.py  rom_neural.py  coldplate.py  estimator.py  uncertainty.py  mpc.py
 docs/                 report.tex -> report.pdf (technical report, LaTeX; `make` in docs/)
 tests/                test_hydraulics.py  test_thermal.py  test_validation.py  test_studies.py  test_transient.py  test_rom.py  test_rom_neural.py  test_coldplate.py  test_estimator.py  test_uncertainty.py  test_mpc.py
-scripts/              run_hydraulics.py  run_thermal.py  run_validation.py  run_studies.py  run_transient.py  run_rom.py  run_rom_neural.py  run_estimator.py  run_uncertainty.py  run_mpc.py
+scripts/              run_hydraulics.py  run_pump_speeds.py  run_thermal.py  run_validation.py  run_studies.py  run_transient.py  run_rom.py  run_rom_neural.py  run_estimator.py  run_uncertainty.py  run_mpc.py
 results/              figures
 ```
 
