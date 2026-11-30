@@ -61,7 +61,7 @@ def test_channel_plate_source_lowers_baseline_chip_estimate():
     a = solve_controlled(cfg, th_lit).thermal
     b = solve_controlled(cfg, th_ch).thermal
     assert abs(a.T_ret - b.T_ret) < 0.05                               # loop unchanged
-    assert 10.0 < a.T_chip_max - b.T_chip_max < 20.0                    # plate convention + exponent effect
+    assert 5.0 < a.T_chip_max - b.T_chip_max < 10.0                     # exponent effect (both mean-referenced, #43)
 
 
 def test_pinfin_calibration_and_flow_dependence():

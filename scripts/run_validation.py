@@ -16,9 +16,11 @@ from coldplate_loop import published as pub
 from coldplate_loop.calibration import (
     datasheet_configs,
     gb300_rack_curve,
+    rating_primary_flow_Lpm,
     xdu1350_pump,
     xdu1350_UA_implied_by_maximum,
     xdu1350_UA_kW_per_K,
+    xdu1350_UA_rating_Cr1_kW_per_K,
 )
 from coldplate_loop.control import required_speed_for_supply, solve_controlled
 from coldplate_loop.loop import LPM, rack_flows_Lpm
@@ -58,7 +60,10 @@ print(f"  rack dT                 : {r.dT_rack.min():.1f} K")
 print(f"  CDU duty / approach     : {r.Q_hx_W / 1e3:.0f} kW / {r.T_sup - th.T_fws_in:.2f} K (rated 1368 kW at 4 K)")
 print(f"  chip estimate           : Cu {r.T_chip_max:.1f} to CuW {r2.T_chip_max:.1f} C "
       f"({r.flows_Lpm[0] / cfg.plates_per_rack:.2f} L/min per plate: below the 1.7-3.8 tested range, extrapolated)")
-print(f"  UA nominal / max-implied: {xdu1350_UA_kW_per_K():.0f} / {xdu1350_UA_implied_by_maximum():.0f} kW/K")
+print(f"  UA fitted to the planning-guide example (5 K at 1000 kW): {xdu1350_UA_kW_per_K():.0f} kW/K "
+      f"(Cr = 1 readings of the ratings: {xdu1350_UA_rating_Cr1_kW_per_K():.0f} / {xdu1350_UA_implied_by_maximum():.0f} kW/K)")
+print(f"  primary flow the ratings imply with that UA: 1368 kW/4 K -> {rating_primary_flow_Lpm('nominal'):.0f} L/min, "
+      f"2912 kW/8 K -> {rating_primary_flow_Lpm('maximum'):.0f} L/min")
 
 # CDU curve vs datasheet points
 p = xdu1350_pump()

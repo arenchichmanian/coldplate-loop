@@ -158,10 +158,10 @@ def closed_loop(m: LoopTransient, rom: LinearROM, cfg: MPCConfig, schedule, t_en
         # --- controller: plan from the current estimate; floor = speed for the Lenovo requirement at the estimated supply
         floor = 0.0
         if cfg.lenovo_floor:
-            floor = m.tables["base"].speed_for_total(m.N * required_rack_flow_Lpm(float(kf.z[0])) * LPM)
+            floor = m.tables["base"].speed_for_rack(required_rack_flow_Lpm(float(kf.z[0])) * LPM, m.N)
         s_cmd = mpc.plan(kf.z, s_cmd, P_frac, T_fws, s_floor=floor)
         # --- plant: one second with the commanded speed
-        u = Inputs(np.full(m.N, P_frac), T_fws, s_cmd=s_cmd, pump_tau_s=1e-3)
+        u = Inputs(np.full(m.N, P_frac), T_fws, s_cmd=s_cmd)   # plant keeps its configured pump lag (10 s), as in training (#45)
         sol = solve_ivp(m.rhs, (t, t + 1.0), y, args=(u,), method="BDF", rtol=1e-6, atol=1e-6)
         y = sol.y[:, -1]
         out = m.outputs(t + 1.0, y, u)

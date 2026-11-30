@@ -1,6 +1,6 @@
 """Model-predictive control on the bilinear ROM with the Kalman filter as observer, full model as plant.
 
-Usage:  python scripts/run_mpc.py   (~1 min; writes results/mpc.png, results/mpc_summary.csv)
+Usage:  python scripts/run_mpc.py   (~1 min; writes results/mpc.png, results/mpc_summary.csv, results/mpc.csv)
 """
 
 import csv
@@ -49,4 +49,10 @@ with open(OUT / "mpc_summary.csv", "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["quantity", "value"])
     w.writerows([(k, round(float(v), 3)) for k, v in rows])
+with open(OUT / "mpc.csv", "w", newline="") as f:          # the full closed-loop trace (was stale, #45)
+    w = csv.writer(f)
+    w.writerow(["t_s", "P_frac", "T_fws", "s_cmd", "T_sup", "T_ret", "T_plate_max", "T_ret_hat"])
+    for k in range(r.t.size):
+        w.writerow([f"{x:.4f}" for x in (r.t[k], r.P_frac[k], r.T_fws[k], r.s_cmd[k], r.T_sup[k], r.T_ret[k],
+                                          r.T_plate_max[k], r.T_ret_hat[k])])
 print("wrote", OUT)

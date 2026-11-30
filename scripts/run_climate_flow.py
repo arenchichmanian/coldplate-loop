@@ -43,6 +43,9 @@ for target, n_ua in ((33.0, 0.5), (45.0, 0.5), (33.0, 0.0)):
         if status != "ok":
             continue
         c = solve_controlled(cfg, replace(th, T_fws_in=T_fws))
+        if not c.converged:                                         # do not report a non-converged point (#45)
+            print(f"supply {target:.0f} C, flow {F:5.0f} L/min: not converged, skipped")
+            continue
         plant = replace(base, primary_pump_kW=base.primary_pump_kW * (F / 1200.0) ** 3)
         res = [annual(T, c.thermal.Q_hx_W / 1e3, T_fws, c.thermal.Q_pump_W / 1e3, plant) for T in years]
         med = {k: float(np.median([r[k] for r in res])) for k in ("dry_MWh", "dry_trim_h", "dry_trim_MWh")}

@@ -46,7 +46,7 @@ def random_schedule(rng, t_end: float, N: int, P_range=(0.3, 1.0), T_range=(28.0
     sched, t = [], 0.0
     while t < t_end:
         sched.append((t, Inputs(np.full(N, rng.uniform(*P_range)), float(rng.uniform(*T_range)), s_cmd=float(rng.uniform(*s_range)))))
-        t += float(rng.uniform(*hold))
+        t += float(round(rng.uniform(*hold)))       # switch on whole seconds: inputs constant over each 1 s step (#42)
     return sched
 
 

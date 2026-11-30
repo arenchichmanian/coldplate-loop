@@ -22,6 +22,13 @@ XDU1350 = {
     # the nominal point runs two with the third as a spare, the maximum point runs all three with none spare.
     # The two-pump curve is not published, so the nominal flow is the highest flow shown with a spare.
     "spare_pump_flow_Lpm": 1200.0,
+    # Application and Planning Guide SL-70618, worked example for Figure 4.4 (5 C ATD chart): fully specified,
+    # unlike the 1368 kW / 4 K rating, whose primary flow is not stated. Water on both sides.
+    "guide_example": {"duty_kW": 1000.0, "T_primary_in_C": 17.0, "T_secondary_supply_C": 22.0,
+                      "primary_flow_Lpm": 1021.0, "secondary_flow_Lpm": 1200.0,
+                      "source": "https://www.vertiv.com/492d9c/globalassets/products/thermal-management/"
+                                "high-density-solutions/liebert-xdu1350-coolant-distribution-unit-"
+                                "application-and-planning-guide-sl-70618.pdf"},
     "notes": ("External dp = pressure available at the CDU secondary ports, net of the CDU's own "
               "internal losses. Datasheet text lists 320 gpm in one place and 317 gpm in the spec table. "
               "One point per pump count: a single curve through both points is an interpolation."),

@@ -19,12 +19,13 @@ What is taken from published data, and how:
 from __future__ import annotations
 
 import numpy as np
+from scipy.optimize import brentq
 
 from . import published as pub
 from .components import CurveResistance, Pump
-from .fluids import coolant
+from .fluids import WATER, coolant
 from .loop import LPM, LoopConfig
-from .thermal import ThermalConfig
+from .thermal import ThermalConfig, eps_counterflow
 
 
 def xdu1350_pump() -> Pump:
@@ -37,8 +38,28 @@ def xdu1350_pump() -> Pump:
     return Pump("XDU1350 (net external dp)", c0, 0.0, c2)
 
 
+def _approach_K(UA_W_K: float, Q_W: float, T_p_in: float, primary_Lpm: float, secondary_Lpm: float,
+                secondary_fluid: str = WATER) -> float:
+    """Secondary supply minus primary inlet for a counterflow exchanger (same closed form as thermal.py)."""
+    p, s = coolant(WATER, T_p_in + 2.0), coolant(secondary_fluid, T_p_in + 8.0)
+    Cp, Cs = p.rho * primary_Lpm * LPM * p.cp, s.rho * secondary_Lpm * LPM * s.cp
+    Cmin, Cmax = min(Cp, Cs), max(Cp, Cs)
+    eps = eps_counterflow(UA_W_K / Cmin, Cmin / Cmax)
+    return Q_W / (eps * Cmin) - Q_W / Cs
+
+
 def xdu1350_UA_kW_per_K() -> float:
-    """UA from the nominal rating assuming Cr = 1 (ATD = Q/UA)."""
+    """UA fitted to Vertiv's planning-guide example (issue #44): 1000 kW with 17 C primary water at 1021 L/min
+    and 1200 L/min secondary gives a 22 C secondary supply, i.e. a 5 K approach. Water on both sides."""
+    e = pub.XDU1350["guide_example"]
+    f = lambda UA: _approach_K(UA * 1e3, e["duty_kW"] * 1e3, e["T_primary_in_C"], e["primary_flow_Lpm"],
+                               e["secondary_flow_Lpm"]) - (e["T_secondary_supply_C"] - e["T_primary_in_C"])
+    return float(brentq(f, 100.0, 1000.0, xtol=1e-6))
+
+
+def xdu1350_UA_rating_Cr1_kW_per_K() -> float:
+    """The previous calibration: 1368 kW / 4 K assuming balanced flows (Cr = 1, ATD = Q/UA). Kept as a
+    comparison; it implies a primary flow equal to the secondary one, which the datasheet does not state."""
     n = pub.XDU1350["nominal"]
     return n["capacity_kW"] / n["ATD_K"]
 
@@ -46,6 +67,19 @@ def xdu1350_UA_kW_per_K() -> float:
 def xdu1350_UA_implied_by_maximum() -> float:
     m = pub.XDU1350["maximum"]
     return m["capacity_kW"] / m["ATD_K"]
+
+
+def rating_primary_flow_Lpm(point: str = "nominal", UA_kW_per_K: float | None = None) -> float:
+    """Primary (facility) flow at which the fitted UA delivers a published rating (water, 32 C facility):
+    the flow the rating implies but does not state. nan if no flow reaches it."""
+    r = pub.XDU1350[point]
+    UA = (UA_kW_per_K or xdu1350_UA_kW_per_K()) * 1e3
+    f = lambda F: _approach_K(UA, r["capacity_kW"] * 1e3, pub.XDU1350["facility_water_C"], F,
+                              r["secondary_flow_Lpm"]) - r["ATD_K"]
+    lo, hi = 200.0, 20000.0
+    if f(lo) * f(hi) > 0:
+        return float("nan")
+    return float(brentq(f, lo, hi, xtol=0.1))
 
 
 def gb300_rack_curve() -> CurveResistance:
@@ -94,8 +128,12 @@ def datasheet_configs(plate: str = "Cu_diamond_pin", n_racks: int = 10, return_t
         model, _ = calibrate_pinfin_to_literature(plate)
         R_cond, R_conv, exponent = plate_power_law(model, coolant(T_C=T_fluid_C))
     elif plate_source == "literature":
+        # Published R is surface-to-INLET at 3 L/min of water; remove its caloric part 1/(2 m cp) to get the
+        # mean-referenced resistance thermal.py uses (issue #43). That part then scales with 1/q, the film with q^-0.8.
+        w = coolant(WATER, 25.0)
+        R_cal_ref = 1.0 / (2.0 * w.rho * cp["design_flow_Lpm"] * LPM * w.cp)
         R_cond = cp["TIM_K_per_kW"] * 1e-3
-        R_conv, exponent = cp["R_total_K_per_kW"][plate] * 1e-3 - R_cond, -0.8
+        R_conv, exponent = cp["R_total_K_per_kW"][plate] * 1e-3 - R_cond - R_cal_ref, -0.8
     else:
         raise ValueError(plate_source)
     th = ThermalConfig(

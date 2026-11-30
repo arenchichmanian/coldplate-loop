@@ -175,6 +175,8 @@ def facility_limit(cfg, th, xtol: float = 1e-3, T_min: float = 10.0, keep_spare:
     if status == "infeasible":
         return T, "infeasible", bool(solve(T_min).pump_limited)
     c = solve(T)
+    if not c.converged:                     # never report a limit from a solve that did not converge (#45)
+        return T, "not converged", bool(c.pump_limited)
     return T, binding_limit(c, keep_spare), bool(c.pump_limited)
 
 
@@ -200,6 +202,8 @@ def cdu_capacity_kW(T_fws_C: float, plate: str = "Cu_diamond_pin", P_max_kW: flo
     if status == "infeasible":
         return 0.0, "infeasible"
     c = solve(P)
+    if not c.converged:
+        return n_live * P, "not converged"
     binding = "beyond search range" if status == "never binds" else binding_limit(c, keep_spare)
     return n_live * P, binding
 

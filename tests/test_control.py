@@ -6,7 +6,13 @@ from dataclasses import replace
 import pytest
 
 from coldplate_loop.calibration import datasheet_configs, required_rack_flow_Lpm
-from coldplate_loop.control import ConvergenceWarning, solve_controlled, solve_thermal, speed_for_total_flow
+from coldplate_loop.control import (
+    ConvergenceWarning,
+    solve_controlled,
+    solve_thermal,
+    speed_for_rack_flow,
+    speed_for_total_flow,
+)
 from coldplate_loop.fluids import coolant
 
 
@@ -19,16 +25,16 @@ def test_baseline_converges_and_reports_it(configs):
     cfg, th = configs
     c = solve_controlled(cfg, th)
     assert c.converged and c.iterations <= 6
-    assert c.thermal.T_sup == pytest.approx(33.014, abs=0.01)          # unchanged by the new iteration scheme
+    assert c.thermal.T_sup == pytest.approx(34.197, abs=0.01)          # per-rack flow (#41), UA from the Vertiv guide (#44)
 
 
 @pytest.mark.slow
 def test_high_load_converges_quickly(configs):
-    """300 kW/rack used to stop at max_iter (40) unconverged; the march with secant steps needs about a dozen."""
+    """High load (210 kW/rack, just below the tipping point) converges in about a dozen evaluations."""
     cfg, th = configs
-    c = solve_controlled(cfg, replace(th, rack_power_kW=300.0), tol=1e-6)
+    c = solve_controlled(cfg, replace(th, rack_power_kW=210.0), tol=1e-6)
     assert c.converged and c.iterations < 15
-    assert c.thermal.T_sup == pytest.approx(39.83, abs=0.02)
+    assert c.thermal.T_sup == pytest.approx(38.90, abs=0.03)
 
 
 @pytest.mark.slow
@@ -37,7 +43,7 @@ def test_past_the_end_of_the_lenovo_table_converges(configs):
     cfg, th = configs
     c = solve_controlled(cfg, replace(th, rack_power_kW=400.0))
     assert c.converged and c.out_of_spec_supply
-    assert c.thermal.T_sup == pytest.approx(52.29, abs=0.05)
+    assert c.thermal.T_sup == pytest.approx(55.81, abs=0.05)
 
 
 def test_non_convergence_is_flagged_and_warned(configs):
@@ -54,22 +60,22 @@ def test_non_convergence_is_flagged_and_warned(configs):
 def _residual(cfg, th, T):
     """g(T) - T, built the same way solve_controlled builds it."""
     c = replace(cfg, fluid=coolant(cfg.fluid.name, T + 8.0))
-    speed, _ = speed_for_total_flow(c, c.n_racks * required_rack_flow_Lpm(T))
+    speed, _ = speed_for_rack_flow(c, required_rack_flow_Lpm(T))
     return solve_thermal(replace(c, pump=replace(c.pump, speed=speed)), th).T_sup - T
 
 
 @pytest.mark.slow
 def test_lowest_of_several_fixed_points_is_returned(configs):
-    """Issue #25: at 278.955 kW/rack and 32 C facility water, g(T) - T changes sign three times
-    (about 36.2, 41.0 and 46.2 C). The solver must return the lowest, whatever the iteration would
+    """Issue #25: at 215 kW/rack and 32 C facility water (with the #44 UA), g(T) - T changes sign three times
+    (about 39.4, 40.5-41 and 44 C). The solver must return the lowest, whatever the iteration would
     otherwise drift to."""
     cfg, th = configs
-    th = replace(th, T_fws_in=32.0, rack_power_kW=278.955)
-    signs = [_residual(cfg, th, T) > 0 for T in (35.0, 37.0, 42.0, 47.0)]
+    th = replace(th, T_fws_in=32.0, rack_power_kW=215.0)
+    signs = [_residual(cfg, th, T) > 0 for T in (38.5, 40.0, 42.0, 45.5)]
     assert signs == [True, False, True, False]                         # three crossings really exist
     c = solve_controlled(cfg, th)
     assert c.converged and not c.out_of_spec_supply
-    assert c.thermal.T_sup == pytest.approx(36.23, abs=0.02)
+    assert c.thermal.T_sup == pytest.approx(39.40, abs=0.02)
 
 
 def test_direct_pump_speed_delivers_the_target_flow(configs):
@@ -87,11 +93,23 @@ def test_direct_pump_speed_delivers_the_target_flow(configs):
 def test_warm_start_from_a_lower_case_gives_the_same_answer(configs):
     """Issue #22: starting the climb at the answer of a lower-load case changes nothing (issue #25 case)."""
     cfg, th = configs
-    lower = solve_controlled(cfg, replace(th, T_fws_in=32.0, rack_power_kW=250.0))
-    th_hi = replace(th, T_fws_in=32.0, rack_power_kW=278.955)
+    lower = solve_controlled(cfg, replace(th, T_fws_in=32.0, rack_power_kW=190.0))
+    th_hi = replace(th, T_fws_in=32.0, rack_power_kW=215.0)
     cold = solve_controlled(cfg, th_hi)
     warm = solve_controlled(cfg, th_hi, T_floor=lower.thermal.T_sup)
     assert warm.thermal.T_sup == pytest.approx(cold.thermal.T_sup, abs=0.01)    # solver tolerance: |f| < 1e-3 K, slope ~0.15
-    assert warm.thermal.T_sup == pytest.approx(36.23, abs=0.02)
-    bad = solve_controlled(cfg, th_hi, T_floor=47.0)                # floor above the answer: detected, ignored
-    assert bad.thermal.T_sup == pytest.approx(36.23, abs=0.02)
+    assert warm.thermal.T_sup == pytest.approx(39.40, abs=0.02)
+    bad = solve_controlled(cfg, th_hi, T_floor=46.0)                # floor above the answer: detected, ignored
+    assert bad.thermal.T_sup == pytest.approx(39.40, abs=0.02)
+
+
+def test_worst_rack_gets_the_required_flow_even_with_a_throttled_valve(configs):
+    """Issue #41: the requirement is per rack; a throttled branch is made up by more total flow."""
+    cfg, th = configs
+    c = solve_controlled(cfg, th)
+    assert c.thermal.flows_Lpm.min() >= c.Q_required_rack_Lpm * 0.999 and c.flow_shortfall_pct < 0.1
+    kv = [120.0] * cfg.n_racks
+    kv[3] = 8.0
+    c2 = solve_controlled(replace(cfg, valve_Kv=kv), th)
+    assert c2.thermal.flows_Lpm[3] == pytest.approx(c2.thermal.flows_Lpm.min())
+    assert c2.thermal.flows_Lpm.min() >= c2.Q_required_rack_Lpm * 0.999 and c2.flow_shortfall_pct < 0.1

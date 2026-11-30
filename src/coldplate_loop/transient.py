@@ -20,8 +20,8 @@ Equations (rho cp V = C for a fluid volume)
   plate mass:    C_p  dT_pl/dt  = P_i(t) - (T_plate - T_ro) / R_i
   CDU volume:    C_c  dT_cdu/dt = m cp (T_hx_out - T_cdu)
   pump:          ds/dt = (s_target - s) / tau
-with R_i = R_cp(q_plate) / n_plates the plate-to-coolant resistance of the
-steady model, and T_hx_out from the eps-NTU exchanger applied to the instantaneous
+with R_i = (R_cp(q_plate) - 1/(2 m_plate cp)) / n_plates: the steady model's mean-referenced plate
+resistance shifted to the rack outlet temperature (issue #43), and T_hx_out from the eps-NTU exchanger applied to the instantaneous
 inlet temperatures (HX metal mass is lumped into the CDU volume). Node
 temperatures are flow-weighted mixes of the edges arriving at the node.
 
@@ -101,6 +101,15 @@ class FlowTable:
         if Q_tot <= tot[0]:
             return float(self.speeds[0] * Q_tot / tot[0])
         return float(np.interp(Q_tot, tot, self.speeds))
+
+    def speed_for_rack(self, q_rack: float, n_racks: int) -> float:
+        """Speed at which the lowest-flow open rack receives q_rack [m3/s] (per-rack requirement, issue #41)."""
+        ks = [k for k, e in enumerate(self.edge_names) if e.startswith("rack") and e[4:].isdigit()
+              and int(e[4:]) <= n_racks and np.any(self.Q[:, k] > 1e-9)]
+        worst = self.Q[:, ks].min(axis=1)
+        if q_rack <= worst[0]:
+            return float(self.speeds[0] * q_rack / worst[0])
+        return float(np.interp(q_rack, worst, self.speeds))
 
 
 # --------------------------------------------------------------------------- #
@@ -198,11 +207,19 @@ class LoopTransient:
 
     # ---- physics ------------------------------------------------------------ #
     def plate_R(self, q_rack: np.ndarray) -> np.ndarray:
+        """Plate-to-rack-coolant resistance per rack. The steady model references the plate resistance to
+        the MEAN coolant temperature; the rack coolant here is one well-mixed cell at the OUTLET
+        temperature, which is half a coolant rise warmer. Subtracting the caloric term 1/(2 m cp) per plate
+        keeps the steady model as the transient model's fixed point (issue #43). Below about a quarter of the
+        baseline plate flow that difference would shrink to zero or below (the caloric term grows as 1/q, the
+        film only as q^-0.8), so it is bounded below by a quarter of the forced-convection value: an ASSUMED
+        placeholder for the weak coupling between a plate and nearly stagnant coolant (blocked rack, pump trip)."""
         th = self.th
         q_plate = np.abs(q_rack) / LPM / self.cfg.plates_per_rack
         q_eff = np.maximum(q_plate, self.tr.q_min_frac * th.q_ref_Lpm)
         R_cp = th.R_cond + th.R_conv_ref * (q_eff / th.q_ref_Lpm) ** th.R_flow_exponent
-        return R_cp / self.cfg.plates_per_rack
+        R_cal = 1.0 / (2.0 * self.rho_cp * q_eff * LPM)
+        return np.maximum(R_cp - R_cal, 0.25 * R_cp) / self.cfg.plates_per_rack
 
     def throttle_factor(self, T_pl: np.ndarray) -> np.ndarray:
         """1 below T_throttle, P_min_frac above T_shutdown, linear in between (a smooth stand-in for
@@ -268,16 +285,13 @@ class LoopTransient:
         elif self.tr.controller == "fixed":
             s_t, dI = self.steady.speed, 0.0
         elif self.tr.controller == "lenovo":
-            n_live = int(np.sum(q_rack > 1e-9)) or self.N
-            Q_req = n_live * required_rack_flow_Lpm(float(T_cdu)) * LPM
-            s_t, dI = tab.speed_for_total(Q_req), 0.0
+            s_t, dI = tab.speed_for_rack(required_rack_flow_Lpm(float(T_cdu)) * LPM, self.N), 0.0
         elif self.tr.controller == "return_pi":
             err = T_r0 - (self.tr.T_ret_set_C if self.tr.T_ret_set_C is not None else self.steady.thermal.T_ret)
             s_t = self.steady.speed + self.tr.Kp * err + I_pi
             dI = self.tr.Ki * err if 0.05 < s_t < 1.0 else 0.0     # anti-windup
             if self.tr.pi_floor_lenovo:
-                n_live = int(np.sum(q_rack > 1e-9)) or self.N
-                s_t = max(s_t, tab.speed_for_total(n_live * required_rack_flow_Lpm(float(T_cdu)) * LPM))
+                s_t = max(s_t, tab.speed_for_rack(required_rack_flow_Lpm(float(T_cdu)) * LPM, self.N))
         else:
             raise ValueError(self.tr.controller)
         s_t = min(max(s_t, 0.0), 1.0)
@@ -315,23 +329,32 @@ class LoopTransient:
     # ---- simulation --------------------------------------------------------- #
     def simulate(self, schedule: list[tuple[float, Inputs]], t_end: float, dt_out: float = 1.0,
                  y0: np.ndarray | None = None) -> TransientResult:
-        """schedule: [(t_start, Inputs), ...] sorted by t_start; the first must start at 0."""
+        """schedule: [(t_start, Inputs), ...] sorted by t_start; the first must start at 0.
+
+        Each segment is integrated to its exact end (the next start, or t_end) and that end state starts the
+        next segment; outputs are sampled on one global grid 0, dt_out, 2 dt_out, ... plus t_end, independent
+        of where the schedule switches (issue #42). Entries starting at or after t_end are ignored.
+        """
         y = self.initial_state() if y0 is None else y0.copy()
-        times = [t for t, _ in schedule] + [t_end]
+        starts = [t for t, _ in schedule if t < t_end]
+        ends = starts[1:] + [t_end]
+        grid = np.arange(0.0, t_end, dt_out)
+        grid = np.append(grid, t_end) if (grid.size == 0 or t_end - grid[-1] > 1e-9) else grid
         rows, ts = [], []
-        for n_seg, ((t0, u), t1) in enumerate(zip(schedule, times[1:])):
+        for (t0, u), t1 in zip(schedule, ends):
             if t1 <= t0:
                 continue
-            t_eval = np.arange(t0, t1, dt_out)
-            if n_seg == len(schedule) - 1:
-                t_eval = np.append(t_eval, t1)
-            sol = solve_ivp(self.rhs, (t0, t1), y, args=(u,), method="BDF", t_eval=t_eval, rtol=1e-6, atol=1e-6)
+            last = t1 >= t_end
+            t_eval = grid[(grid >= t0 - 1e-9) & ((grid <= t1 + 1e-9) if last else (grid < t1 - 1e-9))]
+            sol = solve_ivp(self.rhs, (t0, t1), y, args=(u,), method="BDF", rtol=1e-6, atol=1e-6,
+                            dense_output=t_eval.size > 0)
             if not sol.success:
                 raise RuntimeError(sol.message)
-            for k in range(sol.t.size):
-                rows.append(self.outputs(sol.t[k], sol.y[:, k], u))
-                ts.append(sol.t[k])
-            y = sol.y[:, -1]
+            for tk in t_eval:
+                yk = sol.y[:, -1] if abs(tk - t1) < 1e-9 else sol.sol(tk)
+                rows.append(self.outputs(tk, yk, u))
+                ts.append(tk)
+            y = sol.y[:, -1]                                 # exact state at t1
         get = lambda k: np.array([r[k] for r in rows])
         st = get("stored_J")
         return TransientResult(np.array(ts), get("speed"), get("Q_tot_Lpm"), get("T_sup"), get("T_ret"), get("T_rack_out"),

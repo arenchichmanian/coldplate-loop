@@ -30,7 +30,7 @@ def test_load_sweep_trends_and_energy_balance():
     pump_heat = col(rows, "duty_kW") - 10 * np.array(P)
     assert np.all((0 < pump_heat) & (pump_heat < 3.0))
     # flow follows the (full-load) requirement, so it hardly moves with load
-    assert np.ptp(col(rows, "total_Lpm")) / col(rows, "total_Lpm")[0] < 0.05
+    assert np.ptp(col(rows, "total_Lpm")) / col(rows, "total_Lpm")[0] < 0.10   # flow follows supply temperature only
     assert np.all(col(rows, "pump_limited") == 0)
 
 
@@ -110,12 +110,12 @@ def test_overloaded_loop_reports_infeasible_instead_of_crashing():
 @pytest.mark.slow
 def test_cdu_capacity_falls_with_facility_temperature_and_respects_published_maximum():
     """Issue #13: the capacity is derived per facility temperature, not a flat 1368 kW."""
-    T_max, _ = max_facility_temperature("Cu_diamond_pin")       # ~38.8 C
-    assert 38.0 < T_max < 39.5
-    cap = {T: cdu_capacity_kW(T) for T in (32.0, 36.0, T_max)}
-    assert cap[32.0][1] == "CDU maximum" and cap[32.0][0] == pytest.approx(CDU_MAX_kW, rel=0.01)
-    assert cap[36.0][1] == "supply 45 C" and cap[T_max][1] == "supply 45 C"
-    assert cap[32.0][0] > cap[36.0][0] > cap[T_max][0]
+    T_max, _ = max_facility_temperature("Cu_diamond_pin")       # ~37.7 C with the #44 UA
+    assert 37.0 < T_max < 38.5
+    cap = {T: cdu_capacity_kW(T) for T in (28.0, 32.0, 36.0, T_max)}
+    assert cap[28.0][1] == "CDU maximum" and cap[28.0][0] == pytest.approx(CDU_MAX_kW, rel=0.01)
+    assert cap[32.0][1] == cap[36.0][1] == cap[T_max][1] == "supply 45 C"
+    assert cap[28.0][0] > cap[32.0][0] > cap[36.0][0] > cap[T_max][0]
     # consistency with the facility-temperature study: at its limit the capacity equals the actual load
     assert cap[T_max][0] == pytest.approx(10 * pub.LENOVO_GB300["tdp_kW"] * pub.LENOVO_GB300["liquid_fraction"], rel=0.01)
 
@@ -147,5 +147,5 @@ def test_keeping_a_spare_pump_caps_the_facility_temperature():
     from coldplate_loop.studies import max_facility_temperature
     T3, b3 = max_facility_temperature()
     T2, b2 = max_facility_temperature(keep_spare=True)
-    assert b3 == "supply 45 C" and T3 == pytest.approx(38.77, abs=0.05)
-    assert b2 == "spare pump" and T2 == pytest.approx(36.78, abs=0.05)
+    assert b3 == "supply 45 C" and T3 == pytest.approx(37.70, abs=0.05)
+    assert b2 == "spare pump" and T2 == pytest.approx(35.60, abs=0.05)

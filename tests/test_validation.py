@@ -19,7 +19,6 @@ from coldplate_loop.calibration import (
 )
 from coldplate_loop.control import required_speed_for_supply, solve_controlled
 from coldplate_loop.loop import LPM, rack_flows_Lpm
-from coldplate_loop.thermal import eps_counterflow
 
 
 @pytest.fixture(scope="module")
@@ -41,18 +40,23 @@ def test_calibration_cdu_curve_hits_both_published_points():
     assert p.dp_rise(0.0) > p.dp_rise(1200 * LPM)
 
 
-def test_calibration_hx_nominal_rating_reproduced():
-    """Balanced counterflow: ATD = Q/UA, so UA from the nominal rating returns ATD = 4 K at 1368 kW."""
-    UA = xdu1350_UA_kW_per_K() * 1e3
-    Q = pub.XDU1350["nominal"]["capacity_kW"] * 1e3
-    C = 90e3
-    eps = eps_counterflow(UA / C, 1.0)
-    assert Q / (eps * C) - Q / C == pytest.approx(pub.XDU1350["nominal"]["ATD_K"], rel=1e-9)
+def test_calibration_hx_reproduces_the_planning_guide_example():
+    """Issue #44: the fitted UA gives the guide's 5 K approach at 1000 kW (1021 / 1200 L/min water)."""
+    from coldplate_loop.calibration import _approach_K
+    e = pub.XDU1350["guide_example"]
+    UA = xdu1350_UA_kW_per_K()
+    assert 240.0 < UA < 280.0                                    # well below the 342 kW/K of the Cr = 1 reading
+    a = _approach_K(UA * 1e3, e["duty_kW"] * 1e3, e["T_primary_in_C"], e["primary_flow_Lpm"], e["secondary_flow_Lpm"])
+    assert a == pytest.approx(e["T_secondary_supply_C"] - e["T_primary_in_C"], abs=1e-6)
 
 
-def test_check_maximum_rating_implies_similar_UA():
-    ua_n, ua_m = xdu1350_UA_kW_per_K(), xdu1350_UA_implied_by_maximum()
-    assert abs(ua_m - ua_n) / ua_n < 0.07
+def test_check_ratings_are_reachable_with_more_primary_flow():
+    """The 1368 kW / 4 K and 2912 kW / 8 K ratings do not state the primary flow; with the fitted UA they need
+    more primary flow than secondary (about 1450 and 2600 L/min), which is plausible for a rating point."""
+    from coldplate_loop.calibration import rating_primary_flow_Lpm
+    f_nom, f_max = rating_primary_flow_Lpm("nominal"), rating_primary_flow_Lpm("maximum")
+    assert 1200.0 < f_nom < 2000.0 and 1800.0 < f_max < 3500.0
+    assert xdu1350_UA_implied_by_maximum() > 300.0              # the old Cr = 1 reading, kept for comparison
 
 
 def test_calibration_rack_curve_fits_lenovo_table():

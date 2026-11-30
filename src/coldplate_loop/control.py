@@ -2,8 +2,8 @@
 
 Control law (assumed, but built on published data): required rack flow is the
 Lenovo GB300 NVL72 requirement at the TCS supply temperature. The pump speed
-(affinity laws on the XDU1350 curve) is set so the total flow equals
-N_racks x that requirement. Supply temperature depends on flow through the CDU
+(affinity laws on the XDU1350 curve) is set so the WORST live rack receives that
+requirement (issue #41); header imbalance is made up by a slightly higher total. Supply temperature depends on flow through the CDU
 heat exchanger, so the two are iterated to a fixed point.
 
 If the pump cannot deliver the requirement even at full speed, it runs at full
@@ -35,6 +35,7 @@ import math
 import warnings
 from dataclasses import dataclass, replace
 
+import numpy as np
 from scipy.optimize import brentq
 
 from . import published as pub
@@ -84,11 +85,35 @@ def speed_for_total_flow(cfg: LoopConfig, target_Lpm: float, speed_max: float = 
     return max(float(s), 0.05), True
 
 
+def speed_for_rack_flow(cfg: LoopConfig, q_rack_Lpm: float, speed_max: float = 1.0,
+                        tol: float = 1e-4) -> tuple[float, bool]:
+    """Pump speed at which the WORST live rack receives q_rack_Lpm (issue #41).
+
+    Lenovo's requirement is per rack, so header imbalance or a throttled balancing valve must be made up by
+    raising the total flow, not averaged away. Starts from n_live x q and scales the total by
+    q / (lowest live rack flow) until the lowest rack is within tol (rack flows are close to proportional to
+    the total, so this takes two or three network solves). Returns (speed, feasible).
+    """
+    live = [i for i in range(1, cfg.n_racks + 1) if i not in set(cfg.blocked_racks)]
+    if not live or q_rack_Lpm <= 0.0:
+        return speed_for_total_flow(cfg, 0.0, speed_max)
+    target = len(live) * q_rack_Lpm
+    for _ in range(8):
+        Q = target * LPM
+        sol = build_tcs_loop(cfg).solve(fixed_flow={"pump": Q}, Q_guess=Q / cfg.n_racks)
+        if not sol.converged:
+            raise RuntimeError(f"hydraulic network solve did not converge at {target:.0f} L/min")
+        worst = min(sol.flow_Lpm(f"rack{i}") for i in live)
+        if worst >= q_rack_Lpm * (1.0 - tol):
+            break
+        target *= q_rack_Lpm / worst
+    return speed_for_total_flow(cfg, target, speed_max)
+
+
 def required_speed_for_supply(cfg: LoopConfig, T_supply_C: float) -> tuple[float, bool]:
     """Pump speed needed to meet the Lenovo flow requirement at a given TCS supply temperature (hydraulic only)."""
     c = replace(cfg, fluid=coolant(cfg.fluid.name, T_supply_C + 8.0))
-    n_live = c.n_racks - len(set(c.blocked_racks))
-    return speed_for_total_flow(c, n_live * required_rack_flow_Lpm(T_supply_C))
+    return speed_for_rack_flow(c, required_rack_flow_Lpm(T_supply_C))
 
 
 @dataclass
@@ -103,11 +128,12 @@ class ControlledResult:
 
     @property
     def flow_shortfall_pct(self) -> float:
-        n_live = len(self.thermal.flows_Lpm) - int(self.thermal.no_flow.sum())
-        need = n_live * self.Q_required_rack_Lpm
-        if need <= 0.0:
+        """Shortfall of the WORST live rack against the per-rack requirement, in % (issue #41)."""
+        live = ~self.thermal.no_flow
+        if self.Q_required_rack_Lpm <= 0.0 or not live.any():
             return 0.0
-        return max(0.0, 100.0 * (need - self.thermal.hyd.flow_Lpm("pump")) / need)
+        worst = float(np.min(self.thermal.flows_Lpm[live]))
+        return max(0.0, 100.0 * (self.Q_required_rack_Lpm - worst) / self.Q_required_rack_Lpm)
 
 
 def solve_controlled(cfg: LoopConfig, th: ThermalConfig, speed_max: float = 1.0,
@@ -124,8 +150,7 @@ def solve_controlled(cfg: LoopConfig, th: ThermalConfig, speed_max: float = 1.0,
 
     def g(T):
         c = replace(cfg, fluid=coolant(cfg.fluid.name, T + 8.0))
-        n_live = c.n_racks - len(set(c.blocked_racks))
-        speed, ok = speed_for_total_flow(c, n_live * required_rack_flow_Lpm(T), speed_max)
+        speed, ok = speed_for_rack_flow(c, required_rack_flow_Lpm(T), speed_max)
         res = solve_thermal(replace(c, pump=replace(c.pump, speed=speed)), th)
         return res, speed, ok
 

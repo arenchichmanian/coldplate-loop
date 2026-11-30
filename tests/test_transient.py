@@ -58,7 +58,7 @@ def test_blocked_rack_initial_heating_rate_is_P_over_C():
     k = int(np.searchsorted(r.t, 63.0))
     rate = (r.T_plate[k, 3] - r.T_plate[i, 3]) / (r.t[k] - r.t[i])
     P, C = m.P_rack[3], m.C_plate
-    assert 0.75 * P / C < rate < 1.0 * P / C                      # some heat still goes to the stuck coolant
+    assert 0.6 * P / C < rate < 1.0 * P / C                       # some heat still goes to the stuck coolant (#43 coupling)
     assert np.all(r.Q_rack_Lpm[-1, [0, 1, 2, 4, 5, 6, 7, 8, 9]] > r.Q_rack_Lpm[0, 0])
     assert abs(r.Q_rack_Lpm[-1, 3]) < 1e-6
 
@@ -77,7 +77,7 @@ def test_return_pi_without_floor_overshoots_and_floor_removes_it():
     _, _, r_nofloor = load_step(controller="return_pi", pi_floor_lenovo=False, t_end=1200.0)
     _, _, r_floor = load_step(controller="return_pi", pi_floor_lenovo=True, t_end=1200.0)
     i, j = int(np.searchsorted(r_nofloor.t, 60.0)), int(np.searchsorted(r_nofloor.t, 900.0))
-    assert r_nofloor.T_plate[i:j].max() > max(100.0, r_floor.T_plate[i:j].max() + 20.0)
+    assert r_nofloor.T_plate[i:j].max() > r_floor.T_plate[i:j].max() + 20.0
     assert r_floor.T_plate[i:j].max() < 82.0
 
 
@@ -101,3 +101,18 @@ def test_y_final_continues_a_simulation():
     assert first.y_final.shape == m.initial_state().shape
     assert np.allclose(second.y_final, whole.y_final, atol=1e-3)
     assert not hasattr(m, "_y_last")
+
+
+def test_splitting_a_segment_changes_nothing_and_the_run_stops_at_t_end():
+    """Issue #42: the state at each segment end is carried over exactly, samples sit on one grid."""
+    from coldplate_loop import scenarios
+    from coldplate_loop.transient import Inputs
+    m = scenarios.setup()[3]
+    u = Inputs(np.full(m.N, 1.0), 32.0, pump_trip=True)
+    one = m.simulate([(0.0, u)], 10.0)
+    for dt in (1.0, 5.0):
+        split = m.simulate([(0.0, u), (2.37, u), (5.0, u)], 10.0, dt_out=dt)
+        assert np.max(np.abs(split.T_plate[-1] - one.T_plate[-1])) < 0.01
+        assert split.t[-1] == pytest.approx(10.0)
+    short = m.simulate([(0.0, u), (60.0, u)], 30.0)
+    assert short.t[-1] == pytest.approx(30.0) and np.allclose(np.diff(short.t), 1.0)

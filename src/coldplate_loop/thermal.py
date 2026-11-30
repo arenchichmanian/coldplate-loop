@@ -9,8 +9,10 @@ Chain
      (pump shaft power heats the fluid between the return header and the HX inlet)
      Both are linear in the unknown TCS supply temperature, so it has a closed form:
         T_sup = T_fws_in + Q_hx/(eps Cmin) - Q_hx/C_tcs
-  5. Chip temperature:  T_chip = T_cool,out + P_plate (R_cp(q) + R_jc),
-        R_cp(q) = R_cond + R_conv_ref (q/q_ref)^-0.8   (Dittus-Boelter scaling, h ~ Re^0.8)
+  5. Chip temperature:  T_chip = T_cool,mean + P_plate R_cp(q),   T_cool,mean = T_sup + dT_i/2,
+        R_cp(q) = R_cond + R_conv_ref (q/q_ref)^n, referenced to the MEAN coolant temperature in the plate
+        (inlet + half the rise; issue #43). A published inlet-referenced R includes the caloric term
+        1/(2 m cp); calibration.py removes it, so it scales with 1/q here instead of with q^n.
   6. Because rho and mu depend on temperature, hydraulics are re-solved at the mean
      TCS temperature until it stops changing (a few fixed-point iterations).
 
@@ -176,7 +178,7 @@ def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
     q_plate = np.where(no_flow, np.nan, np.abs(Q) / cfg.plates_per_rack / LPM)
     R_cp = th.R_cond + th.R_conv_ref * (q_plate / th.q_ref_Lpm) ** th.R_flow_exponent
     P_plate = P / cfg.plates_per_rack
-    T_chip = T_out + P_plate * R_cp
+    T_chip = T_sup + 0.5 * dT + P_plate * R_cp          # mean coolant in the plate + plate resistance (#43)
     T_chip = np.where(no_flow, np.nan, T_chip)
     T_ret = float(T_sup + Q_it / C_tcs)
     T_hx_in = float(T_sup + Q_hx / C_tcs)
