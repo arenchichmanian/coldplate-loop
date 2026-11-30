@@ -74,11 +74,24 @@ def test_pump_trip_flow_decays_and_plates_heat():
 
 @pytest.mark.slow
 def test_return_pi_without_floor_overshoots_and_floor_removes_it():
-    _, _, r_nofloor = load_step(controller="return_pi", pi_floor_lenovo=False, t_end=1200.0)
-    _, _, r_floor = load_step(controller="return_pi", pi_floor_lenovo=True, t_end=1200.0)
+    """Without the Lenovo floor the return PI never settles at low load: it hunts between its 5 % minimum speed
+    and ~25 %, the plates swinging ~20 K. The peak after a step up therefore depends on where in that cycle the
+    step lands (70-100 C over the phases sampled for #40), so the margins below hold for the worst phase."""
+    _, m_nf, r_nofloor = load_step(controller="return_pi", pi_floor_lenovo=False, t_end=1200.0)
+    _, m_f, r_floor = load_step(controller="return_pi", pi_floor_lenovo=True, t_end=1200.0)
     i, j = int(np.searchsorted(r_nofloor.t, 60.0)), int(np.searchsorted(r_nofloor.t, 900.0))
-    assert r_nofloor.T_plate[i:j].max() > r_floor.T_plate[i:j].max() + 20.0
+    assert r_nofloor.T_plate[i:j].max() > r_floor.T_plate[i:j].max() + 5.0
     assert r_floor.T_plate[i:j].max() < 82.0
+    # low load, after the first 20 min: hunting without the floor, steady with it
+    N = m_nf.N
+    for m, hunts in ((m_nf, True), (m_f, False)):
+        r = m.simulate([(0.0, Inputs(np.full(N, 0.3), m.th.T_fws_in))], 2400.0)
+        w = r.t >= 1200.0
+        swing = np.ptp(r.T_plate[w].max(axis=1))
+        if hunts:
+            assert swing > 10.0 and r.speed[w].min() < m.tr.pi_min_speed + 0.01
+        else:
+            assert swing < 0.5
 
 
 @pytest.mark.slow

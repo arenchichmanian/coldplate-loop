@@ -39,7 +39,7 @@ from scipy.integrate import solve_ivp
 from .calibration import required_rack_flow_Lpm
 from .components import Pipe, Series
 from .control import ControlledResult
-from .fluids import WATER, coolant
+from .fluids import coolant
 from .loop import LPM, LoopConfig, build_tcs_loop
 from .thermal import ThermalConfig, eps_counterflow, hx_UA_W_per_K
 
@@ -58,6 +58,8 @@ class TransientConfig:
     Kp: float = 0.03                 # return_pi: speed fraction per K (ASSUMED)
     Ki: float = 0.0005               # return_pi: speed fraction per K.s (ASSUMED)
     pi_floor_lenovo: bool = True     # return_pi never runs below the speed the Lenovo requirement needs
+    pi_min_speed: float = 0.05       # return_pi output floor: the lowest tabulated speed (flows below it are only
+                                     # extrapolated) and the anti-windup limit; a VFD minimum speed (ASSUMED)
     throttle: bool = False           # GPU thermal throttling: power ramps linearly to P_min between T_throttle and T_shutdown
     T_throttle_C: float = 90.0       # ASSUMED plate temperature where throttling begins (vendor limits not published)
     T_shutdown_C: float = 100.0      # ASSUMED plate temperature where power reaches P_min_frac
@@ -79,7 +81,9 @@ class FlowTable:
         nets = [build_tcs_loop(replace(cfg, pump=replace(cfg.pump, speed=float(s)))) for s in self.speeds]
         self.net = nets[0]
         self.edge_names = list(self.net.edges)
-        sols = [n.solve() for n in nets]
+        # cold starts: the tables feed every transient run, so they must not depend on what this process
+        # solved before (#37); a warm-start difference in the last digits can tip a stiff run (#40)
+        sols = [n.solve(warm=False) for n in nets]
         for s, so in zip(self.speeds, sols):
             if not so.converged:
                 raise RuntimeError(f"hydraulic solve failed at speed {s}")
@@ -179,7 +183,7 @@ class LoopTransient:
         self.C_rack = self.rho_cp * tr.V_rack_L * 1e-3
         self.C_plate = tr.C_plate_J_per_K * cfg.plates_per_rack
         self.C_cdu = self.rho_cp * tr.V_cdu_L * 1e-3
-        fws = coolant(WATER, th.T_fws_in)
+        fws = coolant(th.fws_fluid, th.T_fws_in)
         self.C_f = fws.rho * th.fws_flow_Lpm * LPM * fws.cp
         self.UA0 = th.UA_kW_per_K * 1e3
         self.P_rack = th.powers_W(self.N)
@@ -289,7 +293,8 @@ class LoopTransient:
         elif self.tr.controller == "return_pi":
             err = T_r0 - (self.tr.T_ret_set_C if self.tr.T_ret_set_C is not None else self.steady.thermal.T_ret)
             s_t = self.steady.speed + self.tr.Kp * err + I_pi
-            dI = self.tr.Ki * err if 0.05 < s_t < 1.0 else 0.0     # anti-windup
+            dI = self.tr.Ki * err if self.tr.pi_min_speed < s_t < 1.0 else 0.0     # anti-windup
+            s_t = max(s_t, self.tr.pi_min_speed)
             if self.tr.pi_floor_lenovo:
                 s_t = max(s_t, tab.speed_for_rack(required_rack_flow_Lpm(float(T_cdu)) * LPM, self.N))
         else:

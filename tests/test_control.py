@@ -25,25 +25,26 @@ def test_baseline_converges_and_reports_it(configs):
     cfg, th = configs
     c = solve_controlled(cfg, th)
     assert c.converged and c.iterations <= 6
-    assert c.thermal.T_sup == pytest.approx(34.197, abs=0.01)          # per-rack flow (#41), UA from the Vertiv guide (#44)
+    assert c.thermal.T_sup == pytest.approx(34.364, abs=0.01)          # per-rack flow (#41), UA from the Vertiv guide (#44), PG20 facility side (#40)
 
 
 @pytest.mark.slow
 def test_high_load_converges_quickly(configs):
-    """High load (210 kW/rack, just below the tipping point) converges in about a dozen evaluations."""
+    """High load (205 kW/rack, just below the tipping point, which is 210-212 kW with the PG20 facility side
+    of #40) converges in about a dozen evaluations."""
     cfg, th = configs
-    c = solve_controlled(cfg, replace(th, rack_power_kW=210.0), tol=1e-6)
+    c = solve_controlled(cfg, replace(th, rack_power_kW=205.0), tol=1e-6)
     assert c.converged and c.iterations < 15
-    assert c.thermal.T_sup == pytest.approx(38.90, abs=0.03)
+    assert c.thermal.T_sup == pytest.approx(39.37, abs=0.03)
 
 
 @pytest.mark.slow
 def test_past_the_end_of_the_lenovo_table_converges(configs):
-    """At 400 kW/rack the fixed point (52.3 C) lies beyond the 45 C kink of the flow table."""
+    """At 400 kW/rack the fixed point (56.7 C) lies beyond the 45 C kink of the flow table."""
     cfg, th = configs
     c = solve_controlled(cfg, replace(th, rack_power_kW=400.0))
     assert c.converged and c.out_of_spec_supply
-    assert c.thermal.T_sup == pytest.approx(55.81, abs=0.05)
+    assert c.thermal.T_sup == pytest.approx(56.72, abs=0.05)
 
 
 def test_non_convergence_is_flagged_and_warned(configs):
@@ -66,16 +67,16 @@ def _residual(cfg, th, T):
 
 @pytest.mark.slow
 def test_lowest_of_several_fixed_points_is_returned(configs):
-    """Issue #25: at 215 kW/rack and 32 C facility water (with the #44 UA), g(T) - T changes sign three times
-    (about 39.4, 40.5-41 and 44 C). The solver must return the lowest, whatever the iteration would
-    otherwise drift to."""
+    """Issue #25: at 207 kW/rack and 32 C facility water (with the #44 UA and the #40 PG20 facility side),
+    g(T) - T changes sign three times (about 39.6, 40.6 and 44.1 C). The solver must return the lowest,
+    whatever the iteration would otherwise drift to."""
     cfg, th = configs
-    th = replace(th, T_fws_in=32.0, rack_power_kW=215.0)
-    signs = [_residual(cfg, th, T) > 0 for T in (38.5, 40.0, 42.0, 45.5)]
+    th = replace(th, T_fws_in=32.0, rack_power_kW=207.0)
+    signs = [_residual(cfg, th, T) > 0 for T in (38.5, 40.1, 42.0, 45.5)]
     assert signs == [True, False, True, False]                         # three crossings really exist
     c = solve_controlled(cfg, th)
     assert c.converged and not c.out_of_spec_supply
-    assert c.thermal.T_sup == pytest.approx(39.40, abs=0.02)
+    assert c.thermal.T_sup == pytest.approx(39.58, abs=0.02)
 
 
 def test_direct_pump_speed_delivers_the_target_flow(configs):
@@ -94,13 +95,13 @@ def test_warm_start_from_a_lower_case_gives_the_same_answer(configs):
     """Issue #22: starting the climb at the answer of a lower-load case changes nothing (issue #25 case)."""
     cfg, th = configs
     lower = solve_controlled(cfg, replace(th, T_fws_in=32.0, rack_power_kW=190.0))
-    th_hi = replace(th, T_fws_in=32.0, rack_power_kW=215.0)
+    th_hi = replace(th, T_fws_in=32.0, rack_power_kW=207.0)
     cold = solve_controlled(cfg, th_hi)
     warm = solve_controlled(cfg, th_hi, T_floor=lower.thermal.T_sup)
     assert warm.thermal.T_sup == pytest.approx(cold.thermal.T_sup, abs=0.01)    # solver tolerance: |f| < 1e-3 K, slope ~0.15
-    assert warm.thermal.T_sup == pytest.approx(39.40, abs=0.02)
+    assert warm.thermal.T_sup == pytest.approx(39.58, abs=0.02)
     bad = solve_controlled(cfg, th_hi, T_floor=46.0)                # floor above the answer: detected, ignored
-    assert bad.thermal.T_sup == pytest.approx(39.40, abs=0.02)
+    assert bad.thermal.T_sup == pytest.approx(39.58, abs=0.02)
 
 
 def test_worst_rack_gets_the_required_flow_even_with_a_throttled_valve(configs):

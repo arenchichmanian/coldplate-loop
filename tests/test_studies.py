@@ -147,5 +147,5 @@ def test_keeping_a_spare_pump_caps_the_facility_temperature():
     from coldplate_loop.studies import max_facility_temperature
     T3, b3 = max_facility_temperature()
     T2, b2 = max_facility_temperature(keep_spare=True)
-    assert b3 == "supply 45 C" and T3 == pytest.approx(37.70, abs=0.05)
-    assert b2 == "spare pump" and T2 == pytest.approx(35.60, abs=0.05)
+    assert b3 == "supply 45 C" and T3 == pytest.approx(37.44, abs=0.05)     # PG20 facility side (#40); water: 37.70
+    assert b2 == "spare pump" and T2 == pytest.approx(35.40, abs=0.05)      # water: 35.60
