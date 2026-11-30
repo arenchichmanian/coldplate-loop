@@ -15,5 +15,5 @@ run_rom            commit=deabab3        date=2026-11-30  python=3.13.18 numpy=2
 run_studies        commit=deabab3        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_thermal        commit=deabab3        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_transient      commit=deabab3        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
-run_uncertainty    commit=c990571+dirty  date=2026-11-29  python=3.12.2 numpy=2.3.2 scipy=1.16.1 matplotlib=3.10.5 CoolProp=8.0.0
+run_uncertainty    commit=e585cbc        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
 run_validation     commit=deabab3        date=2026-11-30  python=3.13.18 numpy=2.5.3 scipy=1.18.1 matplotlib=3.11.2 CoolProp=8.1.0
