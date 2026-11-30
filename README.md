@@ -15,15 +15,16 @@ Published-data loop: 10 Lenovo GB300 NVL72 racks at 121.5 kW to liquid, one Vert
 
 | Question | Answer | Main caveat |
 |---|---|---|
-| Baseline operating point (32 °C facility water) | pump 41 %, 819 L/min, supply 33.0 °C, return 55.2 °C, CDU duty 1216 kW | control law (flow follows Lenovo's table) is assumed |
-| How warm can the facility water be before the 45 °C rack supply limit? | **38.8 °C** with all three CDU pumps (about 39-42 °C over the unpublished parameters); **36.8 °C** keeping one pump as a spare | the two-pump curve is unpublished, so the spare-pump case caps flow at the 1200 L/min rating |
+| Baseline operating point (32 °C facility water) | pump 43 %, 864 L/min, supply 34.2 °C, return 55.3 °C, CDU duty 1216 kW, hottest chip 61-71 °C | control law (the worst rack gets Lenovo's flow) is assumed |
+| How warm can the facility water be before the 45 °C rack supply limit? | **37.7 °C** with all three CDU pumps (about 37-41 °C over the unpublished parameters); **35.6 °C** keeping one pump as a spare | heat exchanger calibrated to one Vertiv worked example; the two-pump curve is unpublished |
 | What sets it? | the unpublished facility flow (strongest correlation in the Monte Carlo) | facility flow and the heat-exchanger film exponent are assumptions |
-| How fast does a blocked rack overheat? | plates +20 K in about 4.5 s; throttling buys minutes, not stability | plate thermal mass assumed |
-| Reduced-order model | bilinear, order 15: 0.2-0.4 K RMSE on supply and return | valid only inside its training range |
+| How fast does a blocked rack overheat? | plates +20 K in about 6 s; with throttling the trapped coolant still reaches about 116 °C in 5 min | plate thermal mass and no-flow coupling assumed |
+| Reduced-order model | bilinear, order 15: 0.15-0.66 K RMSE on supply and return | valid only inside its training range; the Kalman filter fixes the measured outputs but adds noise to the plate estimate (#46) |
 | Can pump speed alone hold 45 °C at warm facility water? | no: a facility-side actuator is needed (MPC study) | |
-| Hrazdan, Armenia: cooling plant | dry coolers alone cover 99.6 % of hours; a cooling tower would use about 18,000 m³ of water a year for no electricity saving; lowest electricity near 1000 L/min facility flow | synthesised weather year, assumed plant (#32) |
+| Hrazdan, Armenia: cooling plant (hypothetical) | dry coolers alone cover 99.6 % of hours; a cooling tower saves about 14 MWh a year (22 %) but uses about 17,900 m³ of water; lowest electricity near 1000 L/min facility flow | synthesised weather year, assumed plant (#32); about 1,750 m, above Lenovo's 1,524 m support limit |
 | Cold-plate correlation vs 2D CFD | correlation about 20 % above the CFD; flow dependence close | 2D, lab condition, mesh not fully converged (#35) |
-| Load headroom (operating map) | with the CFD-consistent pin-fin plate, no throttling up to Lenovo's peak rack power; the spare pump is lost above about 37-38 °C facility water | throttling point (90 °C) assumed |
+| Load headroom (operating map) | no chip throttling up to 200 kW per rack with either plate model; the limits are the 45 °C supply and, above about 36 °C facility water at design load, the spare pump | throttling point (90 °C) assumed |
+| Control tipping point | above about 215 kW per rack the controlled loop has several operating points; at 220.6 kW the supply jumps from 40.0 to 45.2 °C | above Lenovo's peak rack power, within the CDU maximum |
 
 ## Contents
 
@@ -209,7 +210,7 @@ are for the datasheet-calibrated baseline.
 | CDU pump | Net external dp curve, quadratic | through 244 kPa at 1200 L/min (2 pumps + spare) and 198 kPa at 1800 L/min (3 pumps) | Vertiv XDU1350 |
 | CDU pump | Speed scaling | affinity laws: Q ~ s, dp ~ s², power ~ s³ | textbook |
 | CDU pump | Share of electrical power that heats the coolant | hydraulic power / 0.36 | Vertiv (hydraulic / max electrical), upper bound |
-| CDU heat exchanger | UA, counterflow, two-film | 342 kW/K at 1200 L/min on both sides; constant by default, each side's film ~ its own flow^0.4-0.5 in sensitivities (`thermal.hx_UA_W_per_K`) | Vertiv: 1368 kW at 4 K approach; film split 50/50 ASSUMED |
+| CDU heat exchanger | UA, counterflow, two-film | 258 kW/K; constant by default, each side's film ~ its own flow^0.4-0.5 in sensitivities (`thermal.hx_UA_W_per_K`) | Vertiv planning guide SL-70618 worked example (1000 kW at 5 K, 1021/1200 L/min); film split 50/50 ASSUMED |
 | Rack | dp vs flow, whole rack as one element (RBBM analogue) | dp = a Q^1.90, within 1.4 % of five points | Lenovo LP2357 Table 27 |
 | Rack | Balancing valve | Kv 120, fully open | ASSUMED |
 | Headers | Pipe | DN150 sch10 (156.1 mm ID), 2 m between racks, roughness 0.045 mm, tee K 0.5 | ASSUMED |
@@ -315,7 +316,7 @@ Thermal checks: rack ΔT against P/(ρQ·cp); loop energy balance closes (CDU du
 ### Thermal assumptions
 
 1. **Illustrative default case** (`ThermalConfig()` / `LoopConfig()` defaults, used by `run_thermal.py` and the results above; the studies and everything after them use the datasheet-calibrated case instead, see below): CDU plate HX is counterflow with UA = 170 kW/K (assumed); facility water 30 °C, 1800 L/min; pump shaft power (hydraulic power / 0.60) heats the fluid upstream of the HX; headers and hoses are adiabatic; the 36 plates in a rack share flow and load equally; chip temperature uses the plate-outlet coolant temperature (conservative); R_cond = 0.006 K/W, R_conv,ref = 0.008 K/W at 4 L/min per plate; case limit 85 °C is a placeholder. The coolant is liquid single-phase PG25 throughout.
-2. **Datasheet-calibrated case** (`datasheet_configs()`, used by the studies, transients, ROMs, estimator, MPC and Monte Carlo): UA = 342 kW/K from the XDU1350 rating (4 K approach at 1368 kW); facility water 32 °C at 1200 L/min (primary flow unpublished, Cr ≈ 1 assumed); 72 plates per rack (one per GPU, ASSUMED); pump heat = hydraulic power / 0.36 (hydraulic over maximum electrical power at the nominal point, an upper bound); plate resistance from the Cu/CuW literature bounds with flow exponent −0.8 (ASSUMED); 121.5 kW liquid per rack. Chip temperatures are reported as estimates; a chip limit (ASSUMED 90 °C throttling) is applied only in the operating map. Sources and the calibration checks are under *Calibration and validation against published data*.
+2. **Datasheet-calibrated case** (`datasheet_configs()`, used by the studies, transients, ROMs, estimator, MPC and Monte Carlo): UA = 258 kW/K fitted to Vertiv's planning-guide example (5 K approach at 1000 kW with 1021 L/min primary and 1200 L/min secondary water); facility water 32 °C at 1200 L/min (primary flow unpublished, Cr ≈ 1 assumed); 72 plates per rack (one per GPU, ASSUMED); pump heat = hydraulic power / 0.36 (hydraulic over maximum electrical power at the nominal point, an upper bound); plate resistance from the Cu/CuW literature bounds with flow exponent −0.8 (ASSUMED); 121.5 kW liquid per rack. Chip temperatures are reported as estimates; a chip limit (ASSUMED 90 °C throttling) is applied only in the operating map. Sources and the calibration checks are under *Calibration and validation against published data*.
 
 ## Calibration and validation against published data
 
@@ -326,17 +327,18 @@ Sources and quoted numbers are in `src/coldplate_loop/published.py`. "Calibrated
 |---|---|---|---|
 | Vertiv XDU1350 external dp, nominal | 244 kPa at 1200 L/min (2 pumps running, third as spare: N+1) | 244 kPa | calibrated |
 | Vertiv XDU1350 external dp, maximum | 198 kPa at 1800 L/min (all 3 pumps running, no spare: N) | 198 kPa | calibrated |
-| XDU1350 heat exchanger, nominal | 1368 kW at 4 K approach, 32 °C facility water | UA = 342 kW/K (balanced counterflow: approach = Q/UA) | calibrated |
-| XDU1350 heat exchanger, maximum | 2912 kW at 8 K approach | implies UA = 364 kW/K, 6 % above nominal | check (assumes primary flow ≈ secondary flow, unpublished) |
+| XDU1350 heat exchanger, planning-guide example (SL-70618) | 1000 kW, 17 °C primary water at 1021 L/min, 1200 L/min secondary, 22 °C secondary supply (5 K approach) | UA = 258 kW/K reproduces 5.00 K | calibrated |
+| XDU1350 heat exchanger, nominal rating | 1368 kW at 4 K approach, 32 °C facility water, primary flow not stated | reached with about 1450 L/min primary flow (the earlier Cr = 1 reading gave UA = 342 kW/K and 4.08 K on the guide's example) | check: consistent with a higher rating flow |
+| XDU1350 heat exchanger, maximum | 2912 kW at 8 K approach, 1800 L/min secondary | reached with about 2600 L/min primary flow | check (primary flow unpublished) |
 | Rack dp vs flow, Lenovo GB300 NVL72 Table 27 | 5 points: 59 L/min at 2.3 psi up to 177 L/min at 18.4 psi | power law, exponent 1.90, every point within 1.4 % | calibrated |
 | Lenovo table, internal consistency | required flow at 25, 30, 35, 40, 45 °C supply | all five rows imply the same return temperature, 54.6–55.0 °C, for 121.5 kW (90 % of 135 kW) in water | check: supports the approximate 90 % liquid fraction |
 | XDU1350 against the Lenovo requirement | CDU data and rack data come from different documents | 10 racks need 30 % pump speed at 25 °C supply up to 87 % at 45 °C; never above 100 % | check |
-| Controlled baseline, return temperature | none for GB300 | 55.2 °C | consistent with the table-implied ~55 °C |
-| CDU duty vs rated point | 1368 kW at 4 K approach (a selection point, not a limit) | 1216 kW (10 racks plus 1.2 kW pump heat) | check: below rated point |
-| Pump heat | max 13.7 kW electrical (2 pumps, max flow) | 1.2 kW at 41 % speed (all electrical input assumed to reach the coolant) | upper bound |
+| Controlled baseline, return temperature | none for GB300 | 55.3 °C | consistent with the table-implied ~55 °C |
+| CDU duty vs rated point | 1368 kW at 4 K approach (a selection point, not a limit) | 1216 kW (10 racks plus 1.3 kW pump heat) | check: below rated point |
+| Pump heat | max 13.7 kW electrical (2 pumps, max flow) | 1.3 kW at 43 % speed (all electrical input assumed to reach the coolant) | upper bound |
 | Cold-plate chip-to-coolant R | 7.6 (Cu) to 10.4 (CuW) K/kW, 1 kW chip, ~3 L/min, TIM included (lab plates) | used as bounds | input, not a check |
 
-Controlled baseline (10 racks, 121.5 kW liquid each, 32 °C facility water): the pump runs at 41 % speed, 819 L/min total (81.9 per rack), rack dp 29.5 kPa, TCS supply 33.0 °C, return 55.2 °C, rack ΔT 22 K, CDU duty 1216 kW.
+Controlled baseline (10 racks, 121.5 kW liquid each, 32 °C facility water): the pump runs at 43 % speed so that the worst rack gets Lenovo's flow, 864 L/min total (86.4 per rack on average), rack dp 32.6 kPa, TCS supply 34.2 °C, return 55.3 °C, rack ΔT 21 K, CDU duty 1216 kW.
 
 ![CDU curve](results/cdu_curve_vs_datasheet.png)
 ![rack curve](results/rack_curve_vs_lenovo.png)
@@ -355,8 +357,8 @@ curves, which Lenovo does not publish.
 2. **Primary (facility) flow of the XDU1350 is not published.** 1200 L/min is assumed. It matters: the facility-temperature limit moves by about 3 K between 1200 and 1800 L/min, and by much more below 1000 L/min (*Steady studies*, study 5).
 3. **Heat-exchanger UA is held constant with flow**, but the flow ranges from about half to 1.5 times nominal. Sensitivities use a two-film model, each side's film coefficient ∝ its own flow^0.4-0.5, pinned to the rating at 1200 L/min on both sides; the exponent and the 50/50 film split are assumed.
 4. **Cold plates.** R is published only near 3 L/min for one 1 kW chip class on lab plates. The model flows are 0.8 to 2.5 L/min per plate (below the 1.7–3.8 L/min tested range), the flow exponent (−0.8) and the 72 equal plates per rack are my assumptions,
-   so the chip temperatures (80.8 °C with Cu, 91.1 °C with CuW at baseline) are extrapolated estimates. A chip limit is applied only in the operating map (an ASSUMED 90 °C throttling point). The published cold-plate dp is not used (the whole-rack curve replaces it).
-5. **Pump speed control.** The XDU1350 curve is one quadratic through two points at different pump counts (2 running with a spare, and all 3 running), scaled by the affinity laws to part speed; the datasheet has no part-speed data. Any result above 1200 L/min therefore assumes all three pumps are running, with no spare; `keep_spare=True` applies the 1200 L/min cap (36.8 °C facility limit). The control law itself (flow follows Lenovo's requirement at the current supply temperature) is my assumption of how a CDU is operated.
+   so the chip temperatures (60.9 °C with Cu, 70.7 °C with CuW at baseline) are extrapolated estimates. A chip limit is applied only in the operating map (an ASSUMED 90 °C throttling point). The published cold-plate dp is not used (the whole-rack curve replaces it).
+5. **Pump speed control.** The XDU1350 curve is one quadratic through two points at different pump counts (2 running with a spare, and all 3 running), scaled by the affinity laws to part speed; the datasheet has no part-speed data. Any result above 1200 L/min therefore assumes all three pumps are running, with no spare; `keep_spare=True` applies the 1200 L/min cap (35.6 °C facility limit). The control law itself (flow follows Lenovo's requirement at the current supply temperature) is my assumption of how a CDU is operated.
 6. **Quick disconnects.** CPC UQD04 lists Cv ≈ 1.32 but is a small coupling with no readable dp curve and no stated fluid; not used.
 7. **History.** An earlier revision of this repo had no published rack dp and, to hold 120 L/min per rack on the XDU1350 curve, carried about 216 kPa of unsourced rack resistance. The Lenovo table (about 59 kPa at 119 L/min) shows that was an artefact; it was removed.
 8. **Facility fluid.** The facility side is modelled as water; Vertiv rates it with 20 % glycol, which carries about 3 % less heat per litre (issue #40).
@@ -371,12 +373,12 @@ curve's quadratic (issue #22).
 
 The *Hydraulics* figures use the first, ASSUMED pump curve at full speed. With the published-data configuration
 (XDU1350 curve through its two rating points, Lenovo rack curve, PG25 at 41 °C), the controller runs the pump
-at 41 % to deliver the 819 L/min Lenovo asks for at the 33.0 °C baseline supply; by the affinity laws that is
-about 0.41³ ≈ 7 % of full-speed hydraulic power:
+at 43 % to deliver the 864 L/min that gives the worst rack Lenovo's flow at the 34.2 °C baseline supply; by the affinity
+laws that is about 0.43³ ≈ 8 % of full-speed hydraulic power:
 
 | Pump speed | Total flow [L/min] | Pump rise [kPa] | Per rack [L/min] |
 |---|---|---|---|
-| 41 % (controlled baseline; the exact 41.1 % gives 819 L/min) | 816 | 30 | 81.6 |
+| 43 % (controlled baseline; the exact 43.3 % gives 864 L/min) | 858 | 33 | 85.8 |
 | 60 % | 1210 | 64 | 121.0 |
 | 80 % | 1629 | 112 | 162.9 |
 | 100 % | 2051 | 173 | 205.1 |
@@ -385,8 +387,9 @@ about 0.41³ ≈ 7 % of full-speed hydraulic power:
 
 The pump controller's fixed point drawn the same way: the flow Lenovo asks for at each supply temperature
 (demand) against the supply the loop produces when that flow is pumped (response). The crossing is the
-operating point. At 278.955 kW/rack the curves cross three times (36.2, 41.0 and 46.2 °C); the solver returns
-the lowest (issue #25).
+operating point. At about 215 kW/rack the curves cross three times (near 39.4, 41 and 44 °C); the solver returns the lowest (issue
+#25). The right-hand panel of the figure is drawn at 278.955 kW/rack, the load of issue #25, which with the
+calibrated heat exchanger is already past the tipping point.
 
 ![flow vs supply temperature](results/flow_vs_supply_temperature.png)
 
@@ -394,10 +397,11 @@ the lowest (issue #25).
 
 Each panel draws the Lenovo flow demand against the supply temperature the loop produces at each flow. Where
 they cross is the operating point. As load rises (left) the crossing slides up the demand curve until, at about
-**300.6 kW per rack** (32 °C facility water; ±0.1 kW depending on the solver step, issue #34), the low crossing disappears and the operating point jumps from 40.0
-to 47.3 °C: past the 40 °C row of the Lenovo table the demand rises faster than the loop's response. From about
-273 kW per rack (the lowest load where issue #25 found a second solution) up to the jump there is more than one crossing; the solver returns the lowest. This is 2.5 times the
-design load and beyond the CDU maximum, so it matters for robustness of the solver, not for the design.
+**220.6 kW per rack** (32 °C facility water), the low crossing disappears and the operating point jumps from 40.0 to
+45.2 °C: past the 40 °C row of the Lenovo table the demand rises faster than the loop's response. From about 215 kW
+per rack up to the jump there is more than one crossing; the solver returns the lowest. This is 1.8 times the design
+load and above Lenovo's peak rack power, but inside the CDU's 2912 kW maximum: the heat-exchanger calibration (#44)
+moved it down from about 300 kW.
 
 ## Cold plates and CFD
 
@@ -415,9 +419,9 @@ Effect on the baseline (10 racks, 121.5 kW, 32 °C facility water; loop temperat
 
 | Plate description | Hottest chip estimate |
 |---|---|
-| Published R used as outlet-referenced with q^−0.8 scaling (`plate_source="literature"`, pessimistic) | 80.8 °C (Cu) to 91.1 °C (CuW) |
-| Pin-fin plate, Žukauskas crossflow correlation, calibrated to the same point, in PG25 (`plate_source="pinfin"`; h ∝ Re^0.4, resistance exponent ≈ −0.3; CuW fitted as a conductivity of 139 W/m·K) | 66.8 °C (Cu) to 72.1 °C (CuW) |
-| Laminar microchannel plate calibrated to the same point, in PG25 (`plate_source="channel"`) | 65.0 °C (Cu) to 70.9 °C (CuW) |
+| Published R, caloric term separated, film part scaled with q^−0.8 (`plate_source="literature"`, pessimistic) | 60.9 °C (Cu) to 70.7 °C (CuW) |
+| Pin-fin plate, Žukauskas crossflow correlation, calibrated to the same point, in PG25 (`plate_source="pinfin"`; h ∝ Re^0.4, resistance exponent ≈ −0.3; CuW fitted as a conductivity of 139 W/m·K) | 56.1 °C (Cu) to 61.4 °C (CuW) |
+| Laminar microchannel plate calibrated to the same point, in PG25 (`plate_source="channel"`) | 54.5 °C (Cu) to 60.4 °C (CuW) |
 
 The pin-fin description is the closest to the actual plates and lands between the other two; all three are kept and labelled.
 
@@ -444,20 +448,20 @@ Raw data in `results/*.csv`. `scripts/run_studies.py` regenerates studies 1-3 (a
 
 | Liquid load per rack [kW] | Rack ΔT [K] | TCS return [°C] | Chip estimate, Cu to CuW plate [°C] | CDU duty [kW] | Pump speed |
 |---|---|---|---|---|---|
-| 40 | 7.6 | 39.8 | 48.5 to 52.0 | 401 | 40 % |
-| 80 | 14.9 | 47.5 | 64.6 to 71.5 | 801 | 40 % |
-| 120 | 22.0 | 55.0 | 80.3 to 90.4 | 1201 | 41 % |
-| 140 | 25.4 | 58.6 | 87.9 to 99.7 | 1401 | 41 % |
+| 40 | 7.5 | 40.0 | 41.9 to 45.3 | 401 | 40 % |
+| 80 | 14.5 | 47.7 | 51.4 to 58.1 | 801 | 42 % |
+| 120 | 20.9 | 55.0 | 60.5 to 70.3 | 1201 | 43 % |
+| 140 | 23.9 | 58.5 | 64.9 to 76.1 | 1401 | 44 % |
 
 The requirement is defined at full load, so at part load the flow is more than needed and the return temperature simply scales with load. Duty passes the 1368 kW rated point at about 136.7 kW per rack; that is a reference, not a limit.
 
 CDU capacity derived from the model (`studies.cdu_capacity_kW`: rack power raised until the 45 °C supply limit or the 2912 kW maximum binds):
 
-| Facility water [°C] | 30 | 32 | 34 | 36 | 38 | 40 |
-|---|---|---|---|---|---|---|
-| Capacity [kW] | 2911 | 2909 | 2252 | 1763 | 1367 | 972 |
+| Facility water [°C] | 28 | 30 | 32 | 34 | 36 | 38 | 40 |
+|---|---|---|---|---|---|---|---|
+| Capacity [kW] | 2911 | 2761 | 2207 | 1838 | 1502 | 1164 | 828 |
 
-Up to 32 °C the published maximum binds; above it the supply limit does. At 38.8 °C the capacity equals the 1216 kW design load, which is the facility-water limit below.
+Up to about 29 °C the published maximum binds; above it the supply limit does. At 37.7 °C the capacity equals the 1216 kW design load, which is the facility-water limit below.
 
 ![load sweep](results/study_load.png)
 
@@ -465,25 +469,27 @@ Up to 32 °C the published maximum binds; above it the supply limit does. At 38.
 
 | Facility water [°C] | TCS supply [°C] | TCS return [°C] | Approach [K] | Pump speed | CDU duty [kW] |
 |---|---|---|---|---|---|
-| 20 | 20.2 | 51.0 | 0.2 | 30 % | 1215 |
-| 24 | 24.2 | 55.0 | 0.2 | 30 % | 1215 |
-| 28 | 28.4 | 55.5 | 0.4 | 34 % | 1216 |
-| 32 | 33.0 | 55.2 | 1.0 | 41 % | 1216 |
-| 36 | 38.8 | 55.1 | 2.8 | 56 % | 1218 |
-| 40 | 46.2 | 56.5 | 6.2 | 87 % | 1226 |
-| 44 | 50.2 | 60.5 | 6.2 | 87 % | 1226 |
+| 20 | 20.5 | 51.3 | 0.5 | 30 % | 1215 |
+| 24 | 24.5 | 55.3 | 0.5 | 30 % | 1215 |
+| 28 | 29.0 | 55.4 | 1.0 | 35 % | 1216 |
+| 32 | 34.2 | 55.3 | 2.2 | 43 % | 1216 |
+| 36 | 41.3 | 54.8 | 5.3 | 66 % | 1220 |
+| 40 | 47.3 | 57.6 | 7.3 | 87 % | 1226 |
+| 44 | 51.3 | 61.6 | 7.3 | 87 % | 1226 |
 
-With the primary flow assumed at 1200 L/min and a constant UA, the highest facility water temperature that keeps the TCS supply at or below 45 °C is **38.8 °C**; the supply limit binds in every variant and the pump never runs out of capacity below it (87 % speed at a 45 °C supply). That point needs 1770 L/min, which is above the 1200 L/min the CDU delivers with a spare pump: it assumes all three pumps are running. Keeping a spare (flow at most 1200 L/min, the highest two-pump rating; the two-pump curve itself is unpublished) caps the facility water at **36.8 °C**, with the spare-pump flow binding. The unpublished facility flow and the HX flow-dependence move the answer:
+With the primary flow assumed at 1200 L/min and a constant UA, the highest facility water temperature that keeps the TCS supply at or below 45 °C is **37.7 °C**; the supply limit binds in every variant and the pump never runs out of capacity below it (87 % speed at a 45 °C supply). That point needs 1770 L/min, which is above the 1200 L/min the CDU delivers with a spare pump: it assumes all three pumps are running. Keeping a spare (flow at most 1200 L/min, the highest two-pump rating; the two-pump curve itself is unpublished) caps the facility water at **35.6 °C**, with the spare-pump flow binding. The unpublished facility flow and the HX flow-dependence move the answer:
 
 | Variant | Highest facility water temperature |
 |---|---|
-| Primary 1200 L/min, UA constant (base) | 38.8 °C |
-| Film coefficients ∝ flow^0.4 on both sides (assumed exponent) | 39.0 °C |
-| Primary 1800 L/min | 41.7 °C |
-| Primary 1800 L/min and film coefficients ∝ flow^0.4 | 42.2 °C |
-| Base, keeping a spare pump (flow ≤ 1200 L/min) | 36.8 °C (spare pump binds) |
+| Primary 1200 L/min, UA constant (base) | 37.7 °C |
+| Film coefficients ∝ flow^0.4 on both sides (assumed exponent) | 38.0 °C |
+| Primary 1800 L/min | 40.5 °C |
+| Primary 1800 L/min and film coefficients ∝ flow^0.4 | 41.2 °C |
+| Base, keeping a spare pump (flow ≤ 1200 L/min) | 35.6 °C (spare pump binds) |
 
-Read it as roughly 39–42 °C with all three pumps, or about 37 °C keeping a spare, not as one number. The XDU1350 is rated at 32 °C facility water and its capacity at warmer water is not published.
+Read it as roughly 37–41 °C with all three pumps, or about 35.5 °C keeping a spare, not as one number. The heat
+exchanger is calibrated to one fully specified example in Vertiv's planning guide; the earlier reading of the 1368 kW /
+4 K rating (UA = 342 kW/K) gave about 1 K more on every line. The XDU1350 is rated at 32 °C facility water and its capacity at warmer water is not published.
 
 ![facility sweep](results/study_facility.png)
 
@@ -499,18 +505,19 @@ Pump speed needed to meet the requirement, 10 racks:
 | 40 | 119 | 59 % |
 | 45 | 177 | 87 % |
 
-The XDU1350 can meet Lenovo's requirement at every supply temperature in the table, with 13 % of speed in hand at 45 °C, but above about 40 °C supply (more than 1200 L/min) only with all three pumps running. Capping the pump (a stand-in for a degraded pump, or a failed pump in a multi-pump CDU; the datasheet gives no part-speed data) at a 36 °C facility temperature, where about 56 % speed is required:
+The XDU1350 can meet Lenovo's requirement at every supply temperature in the table, with 13 % of speed in hand at 45 °C, but above about 40 °C supply (more than 1200 L/min) only with all three pumps running. Capping the pump (a stand-in for a degraded pump, or a failed pump in a multi-pump CDU; the datasheet gives no part-speed data) at a 36 °C facility temperature, where about 66 % speed is required (shortfall is for the worst rack):
 
 | Pump speed cap | Total flow [L/min] | Flow shortfall vs requirement | TCS return [°C] | Rack ΔT [K] |
 |---|---|---|---|---|
-| 100 % | 1119 | 0.0 % | 55.1 | 16.3 |
-| 60 % | 1119 | 0.0 % | 55.1 | 16.3 |
-| 50 % | 1002 | 6.8 % | 56.2 | 18.2 |
-| 40 % | 796 | 20.7 % | 59.7 | 22.9 |
+| 100 % | 1345 | 0.0 % | 54.8 | 13.6 |
+| 70 % | 1345 | 0.0 % | 54.8 | 13.6 |
+| 60 % | 1210 | 3.5 % | 55.5 | 15.1 |
+| 50 % | 1002 | 12.3 % | 57.3 | 18.2 |
+| 40 % | 796 | 24.7 % | 60.6 | 22.9 |
 
 Caps above the required speed change nothing; below it, flow falls short and the return temperature rises. The 65 °C return figure published for GB200 trays (QCT) is not reached in this range, but it is a different generation and is not used as a limit.
 
-Rack 4 blocked with the pump speed held at 41 % (no re-control): total flow falls from 819 to 766 L/min, the nine surviving racks rise from 81.9 to 84.9–85.5 L/min (about +4 %), return 54.0 °C.
+Rack 4 blocked with the pump speed held at 43 % (no re-control): total flow falls from 864 to 809 L/min, the nine surviving racks rise from 86.4 to 89.6–90.2 L/min (about +4 %), return 53.9 °C.
 **Rack 4 itself has no flow with 121.5 kW unremoved; the model makes no claim about how fast it overheats** (that needs the transient step).
 
 ![failure cases](results/study_failure.png)
@@ -529,24 +536,26 @@ hypothetical and drawn faded.
 
 Reading:
 
-- At the 121.5 kW design load the loop is within every limit from 18 to 36 °C facility water with a spare pump, and
-  up to about 38.5 °C using all three pumps; above that the 45 °C supply limit is exceeded. This holds for both plates.
-- **Load headroom depends on the plate model.** With the pin-fin plate nothing throttles below 190 kW per rack, well
-  past Lenovo's peak (hottest chip 66 °C at the design point). With the literature plate throttling starts at 130 kW
-  per rack and the hottest chip is 80 °C at the design point. The pin-fin plate is the better-supported of the two,
-  but its pin height and pitch are assumed.
-- **Colder facility water does not always help.** Below about 28 °C the Lenovo table asks for less flow (59 L/min per
-  rack at 25 °C against 89 at 35 °C) and the plates lose performance with it. With the literature plate the chips run
-  about 5 K hotter at 25 °C than at 30 °C; with the pin-fin plate the effect is under 1 K. The table is built around
-  the return temperature, not the chip temperature.
+- At about the 121.5 kW design load the loop is within every limit from 18 to 35 °C facility water with a spare pump,
+  and up to about 37 °C using all three pumps; above that the 45 °C supply limit is exceeded. This holds for both
+  plates, because the limits that bind are on the loop, not the chips.
+- **No chip throttling anywhere on the map.** The hottest chip on the whole 40-200 kW grid is 79 °C with the pin-fin
+  plate and 85 °C with the pessimistic literature plate, both below the assumed 90 °C throttling point; at the design
+  point it is 56 °C (pin-fin) or 61 °C (literature). Load headroom is set by the 45 °C supply limit: at 32 °C facility
+  water the supply passes 45 °C between 200 and 220 kW per rack (the tipping point, *Pump control*).
+- **Colder facility water barely changes the chips.** Below about 28 °C the Lenovo table asks for less flow (59 L/min
+  per rack at 25 °C against 89 at 35 °C) and the plates lose a little performance, but the colder coolant more than
+  makes up for it: at 120 kW the hottest chip is 52.5 °C at 25 °C facility water against 54.7 °C at 30 °C (pin-fin),
+  and within 0.3 K for the literature plate. An earlier version reported chips up to 5 K hotter at cold water; that
+  came from referencing the plate resistance to the outlet instead of the mean coolant temperature (issue #43).
 
 ### 5. Facility water flow (unpublished) against the allowed facility temperature
 
 ![facility flow](results/facility_flow_limit.png)
 
 The XDU1350 datasheet does not give the primary flow; the baseline assumes 1200 L/min. The allowed facility water
-temperature is 25.9 °C at 600 L/min, 38.8 °C at 1200, 41.7 °C at 1800 and 42.7 °C at 2400 with a constant UA. With
-the two-film exchanger (each side's film coefficient ∝ its own flow^0.5) it is 25.8, 39.0 and 43.5 °C at 600, 1200
+temperature is 25.6 °C at 600 L/min, 37.7 °C at 1200, 40.5 °C at 1800 and 41.6 °C at 2400 with a constant UA. With
+the two-film exchanger (each side's film coefficient ∝ its own flow^0.5) it is 25.4, 38.1 and 42.6 °C at 600, 1200
 and 2400 L/min: less facility flow now also lowers UA, which takes a little off the low-flow end. Below about
 1000 L/min every 100 L/min costs more than 1 K, which is why this parameter dominates the Monte Carlo spread. The
 45 °C supply limit binds everywhere (with all three pumps).
@@ -580,12 +589,12 @@ Controllers: `fixed` (speed held), `lenovo` (speed tracks the Lenovo flow requir
 
 | Scenario | Result (Cu plate, 10 racks, 121.5 kW each, 32 °C facility water) |
 |---|---|
-| **Load step 30 → 100 → 30 %**, `lenovo` control | Return rises 39.2 → 55.2 °C, 95 % settled 132 s after the step; flow barely changes (the requirement depends on supply temperature, which moves 0.7 K); hottest plate 80.9 °C, no overshoot. |
-| Same, `return_pi` **without** a flow floor | At 30 % load the PI slows the pump to 23 % to hold the return setpoint; the step up then peaks the plate at 107 °C before flow catches up, and at part load the loop limit-cycles with a ~250 s period (loop transport time ≈ 90 s). With the Lenovo floor the response is identical to `lenovo`. Conclusion: return-temperature control needs a flow floor; the gains themselves are not tuned. |
-| **Rack 4 blocked** at t = 60 s, pump held | Rack 4 plate heats at 4.9 K/s initially (P/C_plate would be 5.6 K/s; the rest goes into the stuck coolant): +20 K in 4.5 s, +40 K in 9 s. With a heavier plate assembly (1000 J/K) 1.5 K/s, +20 K in 14 s. Surviving racks 81.9 → 85.5 L/min. **No GPU throttling or shutdown is modelled**, so values beyond a few tens of kelvin are not physical; the result is the time scale, which is seconds, not minutes. |
-| **Pump trip** at t = 60 s, 5 s coast-down | Flow below 10 % in 11.5 s; hottest plate +20 K at 9.5 s; rack coolant 85 °C after 60 s. Same caveat on throttling. The stored coolant in the headers (766 L) does not help the plates once flow stops. |
-| **With GPU throttling** (`TransientConfig(throttle=True)`: power ramps to 10 % between 90 and 100 °C plate, **assumed** band, no vendor curve published) | Blocked rack: plate held at 99 °C after 30 s, 114 °C after 5 min, with the stuck coolant at 94 °C (near boiling) and 12 kW still going nowhere. Pump trip: plates 108 °C and rack coolant 87 °C after 4 min at 10 % power. Throttling buys minutes instead of seconds; it does not make a no-flow condition stable. |
-| **Facility water 32 → 38 °C** step, `lenovo` control | Supply 33.0 → 43.4 °C (more than 6 K because the controller raises flow 819 → 1579 L/min to meet the requirement at the warmer supply, and the approach grows with flow at constant UA), 95 % settled in 165 s; pump 41 → 78 %; return almost unchanged (55.2 → 54.9 °C). End state matches the steady facility sweep. (1579 L/min needs all three CDU pumps.) |
+| **Load step 30 → 100 → 30 %**, `lenovo` control | Return rises 39.3 → 55.3 °C, 95 % settled 133 s after the step; flow changes only with the supply temperature (about 1.5 K); hottest plate 60.9 °C, no overshoot. |
+| Same, `return_pi` **without** a flow floor | At 30 % load the PI slows the pump to about 10 % to hold the return setpoint; the step up then peaks the plate at 82 °C (against 61 °C with the floor) before flow catches up, and at part load the loop limit-cycles with a period of about 240 s. With the Lenovo floor the response is identical to `lenovo`. Conclusion: return-temperature control needs a flow floor; the gains themselves are not tuned. |
+| **Rack 4 blocked** at t = 60 s, pump held | Rack 4 plate heats at 4.0 K/s initially (P/C_plate would be 5.6 K/s; the rest goes into the stuck coolant): +20 K in 6 s, +40 K in 19 s. With a heavier plate assembly (1000 J/K) 1.4 K/s, +20 K in 18 s. Surviving racks 86.4 → 90.2 L/min. **No GPU throttling or shutdown is modelled** in this row, so values beyond a few tens of kelvin are not physical; the result is the time scale, which is seconds, not minutes. The plate-to-stagnant-coolant coupling at no flow is an assumed placeholder (#43). |
+| **Pump trip** at t = 60 s, 5 s coast-down | Flow below 10 % in 11.5 s; hottest plate +20 K at 14 s; rack coolant 105 °C after 60 s. Same caveat on throttling. The stored coolant in the headers (766 L) does not help the plates once flow stops. |
+| **With GPU throttling** (`TransientConfig(throttle=True)`: power ramps to 10 % between 90 and 100 °C plate, **assumed** band, no vendor curve published) | Blocked rack: plate at 120 °C after 5 min, with the stuck coolant at 116 °C (near the boiling point of PG25 at 2 bar) and 12 kW still going nowhere. Pump trip: plates 113 °C and rack coolant 110 °C after 4 min at 10 % power. Throttling buys minutes instead of seconds; it does not make a no-flow condition stable. |
+| **Facility water 32 → 38 °C** step, `lenovo` control | Supply 34.2 → 45.3 °C: 38 °C is above the 37.7 °C limit, and the controller raises the pump from 43 % to its 87 % ceiling (1770 L/min, all three CDU pumps) chasing the requirement at the warmer supply, which widens the approach at constant UA. 95 % settled in 152 s; return almost unchanged (55.3 → 55.5 °C). End state matches the steady facility sweep. |
 
 ![load step](results/transient_load_step.png)
 ![blocked rack](results/transient_blocked_rack.png)
@@ -595,7 +604,7 @@ Controllers: `fixed` (speed held), `lenovo` (speed tracks the Lenovo flow requir
 ### Caveats on the transients
 
 1. Every thermal mass is assumed (plate 300 J/K per GPU, 25 L per rack, 200 L CDU). The blocked-rack and pump-trip time scales are set by the plate mass; the 300 and 1000 J/K cases bracket what a plate assembly plausibly weighs, but nothing here is measured.
-2. Plug flow in the headers is approximated by one mixed cell per pipe edge (10 per header), which smears a temperature front over a few cells (numerical dispersion). The CDU-to-last-rack transport time is about 28 s at 819 L/min.
+2. Plug flow in the headers is approximated by one mixed cell per pipe edge (10 per header), which smears a temperature front over a few cells (numerical dispersion). The CDU-to-last-rack transport time is about 27 s at 864 L/min.
 3. GPU throttling is optional and assumed (linear power cut between 90 and 100 °C plate); without it the model heats the plates indefinitely after a blockage or trip. No boiling of stagnant coolant, no pressure effects.
 4. The heat exchanger is quasi-steady with constant UA; its metal mass is lumped into the CDU volume.
 5. Fluid properties are frozen at the initial mean loop temperature (the steady model re-evaluates them, hence the 0.3 K tolerances in the cross-checks).
@@ -606,39 +615,39 @@ Controllers: `fixed` (speed held), `lenovo` (speed tracks the Lenovo flow requir
 
 `rom.py` identifies a compact model of the loop from the transient simulator's data without using its equations (a non-intrusive ROM, the approach used for thermal digital twins and control). `scripts/run_rom.py` trains and validates it.
 
-- **Data.** 12 open-loop runs of 40 min with random piecewise-constant inputs (load fraction 0.3–1.0, facility water 28–38 °C, commanded pump speed 30–90 %, holds 30–300 s), sampled every second: 28 905 samples. Outputs: TCS supply, TCS return, hottest plate.
+- **Data.** 12 open-loop runs of 40 min with random piecewise-constant inputs (load fraction 0.3–1.0, facility water 28–38 °C, commanded pump speed 30–90 %, holds 60–300 s on whole seconds), sampled every second: 28 812 samples. Outputs: TCS supply, TCS return, hottest plate.
 - **Model.** z[k+1] = A z[k] + B u[k] + N·(s·y[k], P/s) + c, with z the last d = 5 output vectors (time-delay embedding, order 15 against 43 states in the full model), fitted by ridge least squares. The bilinear terms follow the physics: every balance contains flow × temperature, and the rack ΔT scales with P/flow. Without them (a purely linear DMD-with-control / ARX model) the return-temperature error is three times larger, whatever the order (see `results/rom_order.png`).
-- **Stability.** Effective spectral radius 0.967–0.986 across the speed range (stable); the linear block alone is not the dynamics and should not be judged on its own.
+- **Stability.** Effective spectral radius 0.976–0.984 across the speed range (stable); the linear block alone is not the dynamics and should not be judged on its own.
 
 | Held-out case | RMSE supply / return / hottest plate [K] | Max error [K] |
 |---|---|---|
-| Random inputs, new seed | 0.19 / 0.19 / 0.84 | 1.0 / 1.0 / 4.0 |
-| Load step 30 → 100 → 30 % at fixed speed | 0.26 / 0.40 / 1.43 | 0.6 / 1.1 / 7.2 (at the step instant) |
-| Facility 32 → 38 °C with speed 41 → 78 % | 0.34 / 0.42 / 0.80 | 0.5 / 0.6 / 1.6 |
-| **Out of range:** pump commanded to 5 % | 23 / 57 / 197 | diverges |
+| Random inputs, new seed | 0.15 / 0.20 / 0.79 | 0.9 / 0.8 / 3.0 |
+| Load step 30 → 100 → 30 % at fixed speed | 0.20 / 0.66 / 1.30 | 0.6 / 1.2 / 4.9 (at the step instant) |
+| Facility 32 → 38 °C with speed 41 → 78 % | 0.30 / 0.41 / 0.75 | 0.6 / 0.8 / 1.6 |
+| **Out of range:** pump commanded to 5 % | 23 / 74 / 42 | diverges |
 
 ![ROM validation](results/rom_validation.png)
 
 ### Neural-ODE comparison
 
-`rom_neural.py` trains a neural ODE (latent dimension 8, 4 333 parameters, tanh MLP vector field integrated at the 1 s step, encoder from the last 5 outputs; PyTorch, 80 s on CPU) on the same 12 runs; `scripts/run_rom_neural.py` compares the two on the same held-out cases.
+`rom_neural.py` trains a neural ODE (latent dimension 8, 4 333 parameters, tanh MLP vector field integrated at the 1 s step, encoder from the last 5 outputs; PyTorch, about 2 min on CPU) on the same 12 runs; `scripts/run_rom_neural.py` compares the two on the same held-out cases.
 
 | Held-out case | Bilinear ROM RMSE [K] | Neural ODE RMSE [K] |
 |---|---|---|
-| Random inputs, new seed | 0.19 / 0.19 / 0.84 | 0.10 / 0.16 / 0.47 |
-| Load step at fixed speed | 0.26 / 0.40 / 1.43 | 0.13 / 0.43 / 1.36 |
-| Facility step with speed change | 0.34 / 0.42 / 0.80 | 0.48 / 0.82 / 0.99 |
-| Out of range: pump to 5 % | 23 / 57 / 197 | 1.2 / 9.0 / 86 |
+| Random inputs, new seed | 0.15 / 0.20 / 0.79 | 0.11 / 0.23 / 0.29 |
+| Load step at fixed speed | 0.20 / 0.66 / 1.30 | 0.14 / 0.52 / 1.06 |
+| Facility step with speed change | 0.30 / 0.41 / 0.75 | 0.29 / 0.81 / 0.42 |
+| Out of range: pump to 5 % | 23 / 74 / 42 | 1.5 / 15 / 56 |
 
 ![ROM comparison](results/rom_comparison.png)
 
-Reading: the neural ODE is more accurate on the random case and on the plate output, slightly worse on the structured facility step, and degrades more gracefully outside the training range (it still fails on the plate). The bilinear model has 69 coefficients, a known state-space form and provable stability in range; the neural one has none of that. For a control or estimation task the bilinear model is the one to start from; the neural ODE is the better pure predictor. Both inherit every assumption of the full model.
+Reading: the neural ODE is more accurate on the random case and on the plate output, worse on the return temperature in the structured facility step, and degrades more gracefully outside the training range (it still fails on the plate). The bilinear model has 69 coefficients, a known state-space form and provable stability in range; the neural one has none of that. For a control or estimation task the bilinear model is the one to start from; the neural ODE is the better pure predictor. Both inherit every assumption of the full model.
 
-Limits, stated plainly: the ROMs are valid inside the training envelope only (the pump run-down case shows the failure and is why it is in the table); it carries a steady-state bias of about 0.3 K on supply and return and up to 1.8 K on the hottest plate at full load; the plate output, with a 5 s time constant sampled at 1 s, is the least accurate; and it inherits every assumption of the full model it was trained on. The full model is itself small (0.1 s per 10 min of simulation), so the gain is not speed but a linear state-space form that an estimator or model-predictive controller can use directly.
+Limits, stated plainly: the ROMs are valid inside the training envelope only (the pump run-down case shows the failure and is why it is in the table); it carries a steady-state bias of up to about 1 K on supply and return and 2 K on the hottest plate at full load (measured on the smaller 6-run test model); the plate output, with a 5 s time constant sampled at 1 s, is the least accurate; and it inherits every assumption of the full model it was trained on. The full model is itself small (0.1 s per 10 min of simulation), so the gain is not speed but a linear state-space form that an estimator or model-predictive controller can use directly.
 
 ### State estimation (Kalman filter on the bilinear ROM)
 
-`estimator.py` runs a Kalman filter on the bilinear model (linear time-varying for a known pump speed) with only the supply and return temperatures measured (0.3 K noise); the hottest plate is inferred. On the plant the model was trained on it matches the open-loop model. On a mismatched plant (two-film UA with film coefficients ∝ flow^0.4, 1800 L/min facility flow) the open-loop model is biased by 1.3–1.5 K; the filter brings the supply and return bias to 0.17 and 0.06 K and reduces the unmeasured plate's RMSE from 1.83 to 1.35 K. `scripts/run_estimator.py`, figure `results/estimator.png`. Noise covariances are tuning choices.
+`estimator.py` runs a Kalman filter on the bilinear model (linear time-varying for a known pump speed) with only the supply and return temperatures measured (0.3 K noise); the hottest plate is inferred. On a mismatched plant (two-film UA with film coefficients ∝ flow^0.4, 1800 L/min facility flow) the open-loop model is biased by 1.4–1.6 K; the filter brings the supply and return bias to 0.16 and 0.12 K and the plate bias from 1.64 to 0.66 K. **But it makes the unmeasured plate estimate noisier:** plate RMSE 2.6–2.7 K with the filter against 0.8 K (matched plant) and 1.9 K (mismatched) open loop, because sensor noise on the lagged supply and return values leaks into the plate row of the time-delay state (issue #46). Retuning the process noise alone does not fix it. `scripts/run_estimator.py`, figure `results/estimator.png`.
 
 ### Model-predictive control (twin in the loop)
 
@@ -647,7 +656,7 @@ Limits, stated plainly: the ROMs are valid inside the training envelope only (th
 Two findings, both more useful than the controller itself:
 
 1. **The first version, without the validity bound and the floor, failed the same way the return-PI did:** at half load it drove the pump to 5 % to hold the return setpoint, where the ROM had never been trained, trusted the ROM's predictions there, and let the plates run away. An optimiser exploits its model exactly where the model is wrong; the ROM's validity range must be a hard constraint.
-2. **With the floor active, pump speed has no freedom left.** On a load step and on a 32 → 38 °C facility step the MPC does what the requirement-tracking rule does (supply held at 43.4 °C, return back to 54.8 °C, estimate RMSE 0.16 K). At 41 °C facility water both end at a 47 °C supply: no pump speed can meet the 45 °C limit, because more flow raises the approach while less flow violates the floor. Keeping the limit needs a second actuator on the facility side (water temperature or flow), which is a design conclusion the steady studies could not have stated.
+2. **With the floor active, pump speed has no freedom left.** On a load step the MPC does what the requirement-tracking rule does (return back to 55.4 °C, return-estimate RMSE 0.20 K, hottest plate 61 °C). On a 32 → 38 °C facility step the supply ends at 45.4 °C with the pump at its 87 % ceiling: 38 °C is above the 37.7 °C limit, and no pump speed can meet 45 °C there, because more flow widens the approach while less flow violates the floor. Keeping the limit needs a second actuator on the facility side (water temperature or flow), which is a design conclusion the steady studies could not have stated. The plant keeps its 10 s pump lag, as in training.
 
 ![MPC](results/mpc.png)
 
@@ -657,11 +666,11 @@ Two findings, both more useful than the controller itself:
 
 | Output | 5 % | median | 95 % |
 |---|---|---|---|
-| Max facility water temperature [°C] | 37.7 | 40.7 | 42.0 |
-| Hottest chip at 32 °C facility water [°C] | 66.4 | 70.9 | 80.4 |
-| TCS return [°C] | 54.2 | 55.3 | 56.3 |
+| Max facility water temperature [°C] | 36.8 | 39.7 | 40.9 |
+| Hottest chip at 32 °C facility water [°C] | 55.3 | 60.0 | 68.6 |
+| TCS return [°C] | 54.2 | 55.3 | 56.2 |
 
-The facility-water limit is driven almost entirely by the unpublished facility-side flow (rank correlation 0.96); the chip estimate by the plate flow exponent (−0.81). All three pumps are assumed available in the Monte Carlo. One measurement of the CDU's facility flow would collapse the main uncertainty. In every sample the 45 °C supply limit is the one that binds: none reaches the 2912 kW CDU maximum or runs the pump out of capacity, and none fails or is infeasible.
+The facility-water limit is driven almost entirely by the unpublished facility-side flow (rank correlation 0.94); the chip estimate by the plate flow exponent (−0.80), then the plate resistance (0.50) and the liquid fraction (0.37). All three pumps are assumed available in the Monte Carlo. One measurement of the CDU's facility flow would collapse the main uncertainty. In every sample the 45 °C supply limit is the one that binds: none reaches the 2912 kW CDU maximum or runs the pump out of capacity, and none fails or is infeasible.
 
 ![uncertainty](results/uncertainty.png)
 
@@ -679,14 +688,18 @@ plant (issue #32).
 
 | Facility water | CDU pump | Dry cooler alone suffices | Chiller | Cooling tower | Dry cooler + trim | Tower water |
 |---|---|---|---|---|---|---|
-| 32 °C (baseline) | 1.2 kW, 41 % | 99.6 % of hours (32 h trim, 105 h worst year) | 2178 MWh/yr | 48 MWh/yr | 62 MWh/yr | 17,900 m3/yr |
-| 38 °C | 7.8 kW, 78 % | 100 % | 2248 MWh/yr | 106 MWh/yr | 110 MWh/yr | 18,000 m3/yr |
+| 32 °C (baseline) | 1.3 kW, 43 % | 99.6 % of hours (32 h trim, 105 h worst year) | 2180 MWh/yr | 50 MWh/yr | 64 MWh/yr | 17,890 m3/yr |
+| 38 °C | 10.8 kW, 87 % | 100 % | 2280 MWh/yr | 133 MWh/yr | 137 MWh/yr | 18,030 m3/yr |
+
+The 38 °C row is above the 37.7 °C facility limit (supply 45.3 °C); it is kept to show the trend.
 
 Reading: in Hrazdan's climate a dry cooler covers essentially the whole year, so a chiller-only plant would spend about
-2.1 GWh a year more than needed, and an evaporative tower saves almost no electricity over the dry cooler while
-evaporating about 18,000 m3 of water (1.7 L per kWh of heat) and needing freeze protection in winter. Running the
-facility water warmer does not pay here: the outdoor air is already cold enough, and warmer water makes the
-Lenovo control ask for more flow, so the CDU pump draws about 7 times more (affinity law, power ~ speed^3).
+2.1 GWh a year more than needed. An evaporative tower saves about 14 MWh a year (22 %) over the dry cooler, at the cost
+of evaporating about 17,900 m3 of water (1.7 L per kWh of heat) and needing freeze protection in winter. Running the
+facility water warmer does not pay here: the outdoor air is already cold enough, and warmer water makes the Lenovo
+control ask for more flow, so the CDU pump draws about 8 times more (affinity law, power ~ speed^3).
+Hrazdan sits at about 1750 m (ASSUMED), above the 0-1,524 m altitude range Lenovo states for the rack; the site is a
+case study of the plant, not a qualified install location.
 
 **What the unpublished facility flow costs** (`scripts/run_climate_flow.py`):
 
@@ -695,10 +708,10 @@ Lenovo control ask for more flow, so the CDU pump draws about 7 times more (affi
 For each facility flow the facility water temperature is found that holds the rack supply at 33 °C (baseline) or
 45 °C (limit), and the Hrazdan year is run for the dry cooler with trim chiller. The heat exchanger is the two-film
 model (film coefficients ∝ flow^0.5); a constant-UA case is shown for comparison. Less flow needs colder water
-(965 trim-chiller hours at 600 L/min against 39 at 1200); more flow costs primary pumping, ASSUMED to scale with flow
-cubed from 4.3 kW at 1200 L/min. The minimum is about **53 MWh/yr at 1000 L/min** for a 33 °C supply (50 MWh/yr with a
-constant UA), against 63 MWh/yr at the assumed 1200 L/min and 323 MWh/yr at 2400. Holding the supply at the 45 °C
-limit costs more every time (117-400 MWh/yr), because the CDU pump runs at up to 87 %. The dry-cooler model sets its
+(1240 trim-chiller hours at 600 L/min against 78 at 1200); more flow costs primary pumping, ASSUMED to scale with flow
+cubed from 4.3 kW at 1200 L/min. The minimum is about **64 MWh/yr at 1000 L/min** for a 33 °C supply (57 MWh/yr with a
+constant UA), against 70 MWh/yr at the assumed 1200 L/min, 253 MWh/yr at 600 and 324 MWh/yr at 2400. Holding the
+supply at the 45 °C limit costs more every time (120-398 MWh/yr), because the CDU pump runs at its 87 % ceiling. The dry-cooler model sets its
 approach on the supply only, so it does not credit the hotter return water at low flow; the low-flow side is
 therefore pessimistic.
 
@@ -710,9 +723,17 @@ results in this README:
 - **#32** Hrazdan study: chiller-only baseline, no sensitivity on the plant assumptions.
 - **#35** CFD at the lab condition, not the loop condition; mesh not fully converged.
 - **#40** facility side modelled as water; Vertiv rates it with 20 % glycol (about 3 % less heat per litre).
+- **#46** the Kalman filter makes the unmeasured plate estimate noisier than the open-loop model.
 
 Smaller ones: #34 (tipping-point precision, a few numbers), #37 (warm-start cache), #38 (CI coverage), #21 (parallel
-Monte Carlo). Fixed in this round: #39 (spare-pump limit), #30 (operating map plate model), #31 (two-film UA), #33
+Monte Carlo).
+
+Fixed after an external audit (all results regenerated): #41 the pump now gives the *worst* rack Lenovo's flow, not
+the average (+5 % flow); #42 transient segments ended past their end time and were sampled off-grid; #43 the chip
+estimate referenced the plate resistance to the outlet temperature, which counted the coolant's temperature rise
+twice (chips about 20 K lower now); #44 the heat exchanger UA was read from the rating as if both flows were equal,
+and is now fitted to Vertiv's fully specified example (342 → 258 kW/K, facility limit about 1 K lower); #45 docs
+and tests updated. Earlier: #39 (spare-pump limit), #30 (operating map plate model), #31 (two-film UA), #33
 (freezing check), #36 (results regenerated from a clean commit).
 
 Next steps: measured loop data (facility flow, UA vs flow, plate mass) to replace the main assumptions; the
