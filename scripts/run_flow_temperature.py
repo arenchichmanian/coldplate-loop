@@ -72,3 +72,55 @@ axes[0].set_ylabel("Total TCS flow [L/min]")
 fig.tight_layout()
 fig.savefig(OUT / "flow_vs_supply_temperature.png", dpi=150)
 print("wrote results/flow_vs_supply_temperature.png")
+
+
+# --- many cases: a family of response curves for several loads and several facility temperatures ---
+def response(th, Qs):
+    """Supply temperature the loop settles at for each pumped total flow (nan where the pump cannot)."""
+    out, T_guess = [], th.T_fws_in + 4.0
+    for Q in Qs:
+        for _ in range(2):
+            c = replace(cfg0, fluid=coolant(cfg0.fluid.name, T_guess + 8.0))
+            speed, ok = speed_for_total_flow(c, Q)
+            T_guess = solve_thermal(replace(c, pump=replace(c.pump, speed=speed)), th).T_sup
+        out.append(T_guess if ok else np.nan)
+    return np.array(out)
+
+
+families = [
+    ("load per rack, 32 C facility water", "kW/rack",
+     [replace(th0, T_fws_in=32.0, rack_power_kW=P) for P in (60.0, 121.5, 180.0, 240.0, 278.955, 320.0)],
+     lambda t: t.rack_power_kW),
+    ("facility water temperature, 121.5 kW/rack", "C facility",
+     [replace(th0, T_fws_in=T, rack_power_kW=121.5) for T in (24.0, 28.0, 32.0, 35.0, 37.0, 38.77)],
+     lambda t: t.T_fws_in),
+]
+Qs = np.linspace(450.0, 2040.0, 40)
+T = np.linspace(20.0, 50.0, 300)
+demand = [cfg0.n_racks * required_rack_flow_Lpm(t) for t in T]
+fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8), sharey=True)
+for ax, (title, unit, ths, val) in zip(axes, families):
+    ax.plot(T, demand, color="k", lw=2.5, label="demand (Lenovo flow)")
+    cmap = plt.get_cmap("viridis")
+    print(title)
+    for i, th in enumerate(ths):
+        col = cmap(i / (len(ths) - 1))
+        ax.plot(response(th, Qs), Qs, color=col, lw=1.5, label=f"{val(th):g} {unit}")
+        r = solve_controlled(cfg0, th)
+        q_op = cfg0.n_racks * required_rack_flow_Lpm(r.thermal.T_sup)
+        ax.plot(r.thermal.T_sup, q_op, "o", color=col, mec="k", ms=7, zorder=5)
+        print(f"  {val(th):8g} {unit}: {r.thermal.T_sup:6.2f} C, {q_op:5.0f} L/min, pump {r.speed:4.0%}")
+    ax.axvline(45.0, color="C3", ls=":", lw=1)
+    ax.text(45.2, 520, "45 C limit", rotation=90, fontsize=8, color="C3", va="bottom")
+    ax.set(title=f"Varying {title}", xlabel="TCS supply temperature [C]", xlim=(20.0, 50.0), ylim=(500, 2000))
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=7.5, loc="upper left", title="response at", title_fontsize=8)
+    sp = np.array([speed_for_total_flow(replace(cfg0, fluid=coolant(cfg0.fluid.name, 41.0)), q)[0] for q in Qs]) * 100
+    sec = ax.secondary_yaxis("right", functions=(lambda q, sp=sp: np.interp(q, Qs, sp),
+                                                 lambda v, sp=sp: np.interp(v, sp, Qs)))
+    sec.set_ylabel("Pump speed [%] (at 33 C supply)")
+axes[0].set_ylabel("Total TCS flow [L/min]")
+fig.suptitle("Control fixed point: dots = operating points the solver returns", fontsize=10)
+fig.tight_layout()
+fig.savefig(OUT / "flow_vs_supply_temperature_cases.png", dpi=150)
+print("wrote results/flow_vs_supply_temperature_cases.png")
