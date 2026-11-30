@@ -28,7 +28,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .fluids import WATER, coolant
+from .fluids import PG20, coolant, freezing_point_C
 from .loop import LPM, LoopConfig, build_tcs_loop
 
 
@@ -47,6 +47,8 @@ class ThermalConfig:
     rack_power_kW: list[float] | float = 100.0   # per rack or uniform
     T_fws_in: float = 30.0                       # C, facility water supply to the CDU
     fws_flow_Lpm: float = 1800.0                 # facility water flow
+    fws_fluid: str = PG20                        # facility-side fluid: 20 % propylene glycol, as the XDU1350 rates its
+                                                 # primary side (issue #40); "Water" for plain water
     UA_kW_per_K: float = 170.0                   # ASSUMED CDU plate-HX conductance (at UA_ref_flow_Lpm)
     UA_flow_exponent: float = 0.0                # film coefficient on each side ~ flow^exponent; 0 = constant UA (default)
     UA_ref_flow_Lpm: float = 1200.0              # flow on both sides at which UA = UA_kW_per_K (rating point)
@@ -66,9 +68,10 @@ class ThermalConfig:
         problems = []
         if not np.all(np.isfinite(p)) or np.any(p < 0.0):
             problems.append(f"rack_power_kW must be finite and >= 0 (got {self.rack_power_kW})")
-        if not 0.0 < self.T_fws_in <= 90.0:
-            problems.append(f"T_fws_in = {self.T_fws_in} C is outside 0..90 C: the facility side is modelled as "
-                            "water, which freezes at 0 C (issue #33), and PG25 property data end at 100 C")
+        T_freeze = freezing_point_C(self.fws_fluid)
+        if not T_freeze < self.T_fws_in <= 90.0:
+            problems.append(f"T_fws_in = {self.T_fws_in} C is outside {T_freeze:.1f}..90 C: the facility fluid "
+                            f"{self.fws_fluid} freezes at {T_freeze:.1f} C (issue #33), and PG25 property data end at 100 C")
         for name in ("fws_flow_Lpm", "UA_kW_per_K", "UA_ref_flow_Lpm", "q_ref_Lpm"):
             if not getattr(self, name) > 0.0:
                 problems.append(f"{name} must be > 0 (got {getattr(self, name)})")
@@ -135,7 +138,7 @@ def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
                   tol: float = 1e-6, max_iter: int = 50) -> ThermalResult:
     N = cfg.n_racks
     P = th.powers_W(N)
-    fws = coolant(WATER, th.T_fws_in)
+    fws = coolant(th.fws_fluid, th.T_fws_in)
     C_f = fws.rho * th.fws_flow_Lpm * LPM * fws.cp
     T_mean = T_guess
     converged = False

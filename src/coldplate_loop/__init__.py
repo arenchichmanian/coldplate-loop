@@ -25,7 +25,7 @@ from .components import (
 )
 from .control import ControlledResult, ConvergenceWarning, solve_controlled
 from .estimator import KalmanFilter, kalman_filter
-from .fluids import PG25, WATER, Fluid, coolant
+from .fluids import PG20, PG25, WATER, Fluid, coolant
 from .loop import LoopConfig, build_tcs_loop, system_curve
 from .mpc import MPC, MPCConfig, closed_loop
 from .network import Network, Solution
@@ -44,7 +44,7 @@ from .transient import Inputs, LoopTransient, TransientConfig
 
 __all__ = [
     # hydraulics
-    "Fluid", "coolant", "PG25", "WATER",
+    "Fluid", "coolant", "PG20", "PG25", "WATER",
     "Pipe", "MinorLoss", "CurveResistance", "BalancingValve", "Series", "Pump",
     "friction_factor", "reynolds",
     "Network", "Solution",

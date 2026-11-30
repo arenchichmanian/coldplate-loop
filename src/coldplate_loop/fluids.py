@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from CoolProp.CoolProp import PropsSI
 
 PG25 = "INCOMP::MPG[0.25]"  # propylene glycol / water, 25 % by mass (common TCS coolant)
+PG20 = "INCOMP::MPG[0.2]"   # 20 % propylene glycol: the XDU1350 primary-side rating fluid (issue #40)
 WATER = "Water"
 
 P_SYSTEM_ABS_Pa = 2.0e5   # loop pressurisation, absolute (~2 bar abs)

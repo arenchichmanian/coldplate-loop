@@ -52,7 +52,7 @@ def test_energy_balance_closes(base):
     # TCS side, HX effectiveness and facility side must all give the same duty
     assert C_tcs * (r.T_hx_in - r.T_sup) == pytest.approx(r.Q_hx_W, rel=1e-9)
     assert C_tcs * (r.T_ret - r.T_sup) == pytest.approx(r.Q_it_W, rel=1e-9)
-    fws = coolant("Water", th.T_fws_in)
+    fws = coolant(th.fws_fluid, th.T_fws_in)
     C_f = fws.rho * th.fws_flow_Lpm * LPM * fws.cp
     assert C_f * (r.T_fws_out - th.T_fws_in) == pytest.approx(r.Q_hx_W, rel=1e-3)
     Cmin = min(C_tcs, C_f)
