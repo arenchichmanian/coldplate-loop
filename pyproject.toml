@@ -7,7 +7,7 @@ name = "coldplate-loop"
 version = "0.1.0"
 description = "Steady-state hydraulic and thermal model of a data-centre direct-to-chip (cold-plate) liquid-cooling loop"
 authors = [{ name = "Aren Chichmanian" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"   # numpy>=2.3 and scipy>=1.16 have no Python 3.10 builds
 # Lower bounds are the versions this repo was last tested and its results/ regenerated with (older ones are untested).
 # CoolProp supplies every fluid property, so a different major version can shift the numbers in results/.
 dependencies = ["numpy>=2.3", "scipy>=1.16", "matplotlib>=3.10", "CoolProp>=8.0"]
@@ -21,7 +21,7 @@ where = ["src"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 src = ["src"]
 
 [tool.ruff.lint]
