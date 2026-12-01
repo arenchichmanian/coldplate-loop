@@ -46,3 +46,19 @@ def test_air_density_matches_the_site_elevation():
     p_Pa = 101325 * (1 - 2.25577e-5 * pub.HRAZDAN_ELEVATION_m) ** 5.25588    # standard atmosphere
     rho_22C = p_Pa / (287.05 * 295.15)
     assert Plant().air_density == pytest.approx(rho_22C, rel=0.01)
+
+
+def test_economiser_sits_between_dry_cooler_and_chiller():
+    mild = annual(np.full(8760, 10.0), 1000.0, 32.0, 1.0, Plant())        # coil carries everything
+    assert mild["econ_MWh"] == pytest.approx(mild["dry_MWh"])
+    warm = annual(np.full(8760, 30.0), 1000.0, 32.0, 1.0, Plant())        # coil only part: chiller takes it all
+    assert warm["econ_MWh"] == pytest.approx(warm["chiller_MWh"])
+    assert warm["dry_MWh"] < warm["econ_MWh"]
+    year = annual(synthetic_year(seed=0), 1000.0, 32.0, 1.0, Plant())
+    assert year["dry_MWh"] <= year["econ_MWh"] < year["chiller_MWh"]
+
+
+def test_wider_approach_needs_more_trim_hours():
+    T = synthetic_year(seed=0)
+    trims = [annual(T, 1000.0, 32.0, 1.0, Plant(approach_K=a))["dry_trim_h"] for a in (4.0, 6.0, 8.0, 10.0)]
+    assert trims == sorted(trims) and trims[-1] > trims[0]
