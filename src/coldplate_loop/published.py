@@ -83,7 +83,10 @@ UQD04 = {"Cv_max": 1.32, "Kv_max": 1.14,
          "notes": "Flow graph not machine-readable; fluid/temperature not stated. UQD04 is a small "
                   "(1/4 in class) coupling, so it does not represent the rack-level disconnects."}
 
-# --- Site climate: Hrazdan, Armenia (about 1750 m) ---------------------------------
+# --- Site climate: Hrazdan, Armenia (1675 m) ---------------------------------------
+# Elevation: Wikipedia, infobox and "Geography and climate" ("an average elevation of 1,675 meters").
+HRAZDAN_ELEVATION_SOURCE = "https://en.wikipedia.org/wiki/Hrazdan"
+HRAZDAN_ELEVATION_m = 1675.0
 # Monthly average daily high / low [C], weatherapi.com monthly history pages (averages since 2009),
 # https://www.weatherapi.com/history/<month>/q/hrazdan-87928 . Records from climate-zone.com
 # (NOAA station data): 100 F (37.8 C) on 6 Aug 1976, 95 F (35 C) on 12 Jul 2018.
