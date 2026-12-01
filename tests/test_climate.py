@@ -62,3 +62,13 @@ def test_wider_approach_needs_more_trim_hours():
     T = synthetic_year(seed=0)
     trims = [annual(T, 1000.0, 32.0, 1.0, Plant(approach_K=a))["dry_trim_h"] for a in (4.0, 6.0, 8.0, 10.0)]
     assert trims == sorted(trims) and trims[-1] > trims[0]
+
+
+def test_measured_hrazdan_year_loads():
+    from coldplate_loop.climate import measured_year
+    T, RH = measured_year()
+    assert T.shape == RH.shape == (8760,)
+    assert -25.0 < T.min() and T.max() < 37.8                 # inside the station records
+    assert 4.0 < T.mean() < 9.0 and 0.0 < RH.min() and RH.max() <= 100.0
+    r = annual(T, 1000.0, 32.0, 1.0, Plant(), rh_pct=RH)
+    assert r["dry_trim_h"] > 0 and r["dry_MWh"] <= r["econ_MWh"] < r["chiller_MWh"]
