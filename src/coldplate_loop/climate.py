@@ -5,7 +5,7 @@ three ASSUMED plant options rejecting the CDU duty to outdoor air,
 
   chiller        mechanical cooling all year (COP_CHILLER), condenser heat to a dry cooler
   cooling tower  open evaporative tower: little fan power, but water evaporates (and is bled off);
-                 below freezing it also needs basin heating or a dry mode, not modelled
+                 below 0 C outdoors it is assumed to run dry (no evaporation); basin heating not modelled
   dry cooler     air-cooled coil and fans only, no water; a trim chiller covers any hours where
                  outdoor air + approach is above the facility water the loop needs
 
@@ -37,7 +37,8 @@ class Plant:
     cycles: float = 4.0                # cycles of concentration: blowdown = evaporation / (cycles - 1)
     COP_chiller: float = 5.0           # chiller electricity per kW of cooling (incl. its condenser fans)
     primary_pump_kW: float = 4.3       # facility pump: 150 kPa at 1200 L/min, 70 % wire-to-water
-    air_density: float = 0.98          # kg/m3 at about 1750 m (Hrazdan); fan power ~ 1/density^2 for the same air mass
+    air_density: float = 0.98          # kg/m3 at 1675 m (pub.HRAZDAN_ELEVATION_m): ~82.8 kPa standard pressure
+                                       # with ~22 C air; fan power ~ 1/density^2 for the same air mass
 
     @property
     def altitude_factor(self) -> float:
@@ -86,13 +87,17 @@ def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, p
     wb_margin = T_fws_C - wet_bulb_C(T_out)
     tower_speed = np.where(wb_margin > plant.tower_approach_K, plant.tower_approach_K / np.maximum(wb_margin, 1e-9), 1.0)
     tower_kWh = float(np.sum(Q_kW * plant.fan_frac_tower * plant.altitude_factor * tower_speed**3 + base_kW))
-    evap_kg_s = Q_kW * plant.latent_frac / H_FG_kJ_kg
-    water_m3 = evap_kg_s * 3600 * n / 1000 * (1 + 1 / (plant.cycles - 1))
+    # below 0 C outdoors the tower is assumed to run dry (or be bypassed to a dry coil): no evaporation or blowdown
+    latent = np.where(T_out < 0.0, 0.0, plant.latent_frac)
+    evap_kg = float(np.sum(Q_kW * latent / H_FG_kJ_kg)) * 3600
+    water_m3 = evap_kg / 1000 * (1 + 1 / (plant.cycles - 1))
+    tower_dry_h = int(np.sum(T_out < 0.0))
     tower_short_h = int(np.sum(wet_bulb_C(T_out) + plant.tower_approach_K > T_fws_C))
     # dry cooler with trim chiller
     margin = T_fws_C - T_out
     frac_air = np.clip(margin / plant.approach_K, 0.0, 1.0)          # share the coil can reject at full fans
     fan_speed = np.where(margin > plant.approach_K, plant.approach_K / np.maximum(margin, 1e-9), 1.0)
+    fan_speed = np.where(margin <= 0.0, 0.0, fan_speed)              # air at or above the water: coil rejects nothing, fans off
     fan_kW = Q_kW * plant.fan_frac_dry * plant.altitude_factor * fan_speed**3
     trim_kW = Q_kW * (1 - frac_air) / plant.COP_chiller
     dry_kWh = float(np.sum(fan_kW + trim_kW + base_kW))
@@ -100,7 +105,7 @@ def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, p
     return dict(
         T_fws_C=T_fws_C, Q_kW=Q_kW,
         chiller_MWh=chiller_kWh / 1e3, tower_MWh=tower_kWh / 1e3, dry_MWh=dry_kWh / 1e3,
-        tower_water_m3=water_m3, tower_short_h=tower_short_h, dry_trim_h=trim_h,
+        tower_water_m3=water_m3, tower_short_h=tower_short_h, tower_dry_h=tower_dry_h, dry_trim_h=trim_h,
         dry_trim_MWh=float(np.sum(trim_kW)) / 1e3,
         WUE_tower_L_per_kWh=water_m3 * 1000 / (Q_kW * n),
     )
