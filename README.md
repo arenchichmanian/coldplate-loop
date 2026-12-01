@@ -21,7 +21,7 @@ Published-data loop: 10 Lenovo GB300 NVL72 racks at 121.5 kW to liquid, one Vert
 | How fast does a blocked rack overheat? | plates +20 K in about 6 s; with throttling the trapped coolant still reaches about 116 °C in 5 min | plate thermal mass and no-flow coupling assumed |
 | Reduced-order model | bilinear, order 15: 0.15-0.66 K RMSE on supply and return | valid only inside its training range; the Kalman filter removes the bias on all three outputs without adding noise to the unmeasured plate |
 | Can pump speed alone hold 45 °C at warm facility water? | no: a facility-side actuator is needed (MPC study) | |
-| Hrazdan, Armenia: cooling plant (hypothetical) | dry coolers alone cover 99.6 % of hours (96.5-99.9 % over the plant assumptions); about 5 MWh a year below a chiller plant with economiser; a cooling tower saves about 14 MWh a year (22 %) but uses about 12,000 m³ of water; lowest electricity near 1000 L/min facility flow | synthesised weather year, assumed plant (#32); 1,675 m, above Lenovo's 1,524 m support limit |
+| Hrazdan, Armenia: cooling plant (hypothetical) | in the measured typical year dry coolers alone cover 98.1 % of hours (99.6 % in synthesised years; 96.5-99.9 % over the plant assumptions); about 20 MWh a year below a chiller plant with economiser; a cooling tower saves about 35 MWh a year (41 %) but uses about 12,800 m³ of water; lowest electricity near 1000 L/min facility flow | measured typical year for the Hrazdan station (TMYx), assumed plant; 1,675 m, above Lenovo's 1,524 m support limit |
 | Cold-plate correlation vs 2D CFD | correlation about 20 % above the CFD; flow dependence close | 2D, lab condition, mesh not fully converged (#35) |
 | Load headroom (operating map) | no chip throttling up to 200 kW per rack with either plate model; the limits are the 45 °C supply and, above about 36 °C facility water at design load, the spare pump | throttling point (90 °C) assumed |
 | Control tipping point | above about 215 kW per rack the controlled loop has several operating points; at 220.6 kW the supply jumps from 40.0 to 45.2 °C | above Lenovo's peak rack power, within the CDU maximum |
@@ -118,6 +118,7 @@ python scripts/run_uncertainty.py  # Monte Carlo over assumed parameters (~3 min
 | `run_uncertainty.py` | uncertainty | Monte Carlo (~3 min on 8 cores) |
 | `run_climate_energy.py` | site study | Hrazdan plant electricity and water |
 | `run_climate_flow.py` | site study | Hrazdan yearly electricity vs facility flow |
+| `run_climate_sensitivity.py` | site study | Hrazdan one-factor sweep of approach, weather sigma and humidity |
 | `write_provenance.py` | tooling | records the commit and library versions behind each result in `results/PROVENANCE.txt` |
 
 ### Tests (`tests/`)
@@ -201,8 +202,9 @@ are for the datasheet-calibrated baseline.
 | Transients | Inputs in time: rack load, facility temperature, pump trip, blockage | step, ramp or schedule per scenario | scenario |
 | CFD (pin bank) | Inlet / outlet | uniform velocity from Re, temperature 0 / pressure 0, zero temperature gradient | model |
 | CFD (pin bank) | Pins / top and bottom / front and back | no slip, temperature 1 / symmetry planes / 2D | model |
-| Site study | Outdoor dry bulb, hourly | synthesised from Hrazdan monthly averages | weatherapi.com |
-| Site study | Outdoor relative humidity | 55 % (cooling-tower wet bulb) | ASSUMED |
+| Site study | Outdoor dry bulb and relative humidity, hourly | measured typical year, Hrazdan station (WMO 377920), TMYx 2011-2025 | [Climate.OneBuilding.Org](https://climate.onebuilding.org/WMO_Region_2_Asia/ARM_Armenia/KT_Kotayk/ARM_KT_Hrazdan.377920_TMYx.2011-2025.zip) (NCEI ISD / ERA5) |
+| Site study | Outdoor dry bulb, hourly (comparison, sensitivity, flow sweep) | synthesised from Hrazdan monthly averages | weatherapi.com |
+| Site study | Outdoor relative humidity (synthesised years) | 55 % (cooling-tower wet bulb) | ASSUMED |
 
 ### Equipment properties
 
@@ -689,9 +691,15 @@ The facility-water limit is driven almost entirely by the unpublished facility-s
 
 ![Hrazdan](results/climate_energy_hrazdan.png)
 
-`scripts/run_climate_energy.py` with `src/coldplate_loop/climate.py`. The outdoor year is **synthesised** from
-monthly average highs and lows (weatherapi.com, since 2009; 20 random years), not measured; its annual mean (5.5 °C)
-and hottest hour (28-30 °C) sit below the station records of 35 °C (2018) and 37.8 °C (1976). Plant figures are
+`scripts/run_climate_energy.py` with `src/coldplate_loop/climate.py`. Each case runs on two outdoor years. The
+**measured** one is the typical meteorological year for the Hrazdan station itself (WMO 377920, 1,761 m, about 90 m
+above the town): TMYx 2011-2025 from [Climate.OneBuilding.Org](https://climate.onebuilding.org/WMO_Region_2_Asia/ARM_Armenia/KT_Kotayk/ARM_KT_Hrazdan.377920_TMYx.2011-2025.zip),
+typical months picked from NCEI ISD hourly observations with ERA5 gap-filling (2015-2024), hourly dry bulb and
+relative humidity in `data/hrazdan_tmyx_2011-2025.csv`. Its hottest hour is 32.5 °C and its mean humidity 71 %.
+The **synthesised** years (20 random years from weatherapi.com monthly average highs and lows) are kept for
+comparison and drive the sensitivity and flow sweeps; their hottest hour (28-30 °C) is a few kelvin cooler, and
+summer and autumn highs come out below the measured ones. Both stay below the station records of 35 °C (2018) and
+37.8 °C (1976): a typical year has typical months, not extreme ones. Plant figures are
 ASSUMED (`climate.Plant`): dry-cooler approach 6 K, chiller COP 5, fan power 2 % (dry) and 0.8 % (tower) of the
 heat at full speed, raised for the thinner air at 1,675 m ([Wikipedia](https://en.wikipedia.org/wiki/Hrazdan); 0.98 kg/m³
 at ~22 °C, so fan power x1.5), tower cycles of concentration 4. Below 0 °C outdoors the tower is ASSUMED to run dry
@@ -703,16 +711,22 @@ where the coil keeps its share while the chiller trims.
 
 | Facility water | CDU pump | Dry cooler alone suffices | Chiller only | Chiller + economiser | Cooling tower | Dry cooler + trim | Tower water | Tower dry (< 0 °C) / short of target |
 |---|---|---|---|---|---|---|---|---|
-| 32 °C (baseline) | 1.4 kW, 44 % | 99.6 % of hours (32 h trim, 105 h worst year) | 2180 MWh/yr | 69 MWh/yr | 50 MWh/yr | 64 MWh/yr | 12,040 m3/yr | 2,870 h / 0 h |
-| 38 °C | 10.8 kW, 87 % | 100 % | 2280 MWh/yr | 137 MWh/yr | 133 MWh/yr | 137 MWh/yr | 12,130 m3/yr | 2,870 h / 0 h |
+| **32 °C (baseline), measured year** | 1.4 kW, 44 % | **98.1 % of hours (167 h trim)** | 2180 MWh/yr | **104 MWh/yr** | **50 MWh/yr** | **85 MWh/yr** | **12,820 m3/yr** | 2,480 h / 0 h |
+| 32 °C, synthesised years (median of 20) | 1.4 kW, 44 % | 99.6 % of hours (32 h trim, 105 h worst year) | 2180 MWh/yr | 69 MWh/yr | 50 MWh/yr | 64 MWh/yr | 12,040 m3/yr | 2,870 h / 0 h |
+| 38 °C, measured year | 10.8 kW, 87 % | 99.95 % (4 h trim) | 2280 MWh/yr | 139 MWh/yr | 133 MWh/yr | 139 MWh/yr | 12,920 m3/yr | 2,480 h / 0 h |
+| 38 °C, synthesised years | 10.8 kW, 87 % | 100 % | 2280 MWh/yr | 137 MWh/yr | 133 MWh/yr | 137 MWh/yr | 12,130 m3/yr | 2,870 h / 0 h |
 
-The 38 °C row is above the 37.7 °C facility limit (supply 45.3 °C); it is kept to show the trend.
+The 38 °C rows are above the 37.7 °C facility limit (supply 45.3 °C); it is kept to show the trend.
 
-Reading: in Hrazdan's climate a dry cooler covers essentially the whole year. Against a chiller plant with an
-economiser, running the coil alongside the chiller (dry cooler + trim) saves only about 5 MWh a year (7 %); the
-chiller-only figure is not a saving any real plant would see. An evaporative tower saves about 14 MWh a year (22 %) over the dry cooler, at the cost
-of evaporating about 12,000 m3 of water (1.1 L per kWh of heat, with the tower dry in the ~2,870 sub-zero hours) and
-needing freeze protection in winter. The tower reaches its target water temperature in every hour (0 h short). Running the
+Reading (measured year): in Hrazdan's climate a dry cooler covers almost the whole year, 98.1 % of hours; the trim
+chiller is needed for 167 warm hours, five times the synthesised-year median, because the measured summer and
+autumn are warmer than the monthly averages suggested. Against a chiller plant with an economiser, running the coil
+alongside the chiller (dry cooler + trim) saves about 20 MWh a year (19 %); the chiller-only figure is not a saving
+any real plant would see. An evaporative tower saves about 35 MWh a year (41 %) over the dry cooler, at the cost of
+evaporating about 12,800 m3 of water (1.2 L per kWh of heat, with the tower dry in the ~2,480 sub-zero hours) and
+needing freeze protection in winter. The tower reaches its target water temperature in every hour (0 h short), even
+with the measured humidity. The synthesised years understate the warm hours: the measured year sits near the
+8 K-approach or 4 K-sigma end of the sensitivity table below. Running the
 facility water warmer does not pay here: the outdoor air is already cold enough, and warmer water makes the Lenovo
 control ask for more flow, so the CDU pump draws about 8 times more (affinity law, power ~ speed^3).
 Hrazdan sits at 1,675 m, above the 0-1,524 m altitude range Lenovo states for the rack; the site is a
@@ -734,9 +748,9 @@ case study of the plant, not a qualified install location.
 The headline holds: the dry cooler alone covers at least 96.5 % of the year across these ranges. What moves is the
 trim chiller, and with it the gap to the economiser plant (2 MWh/yr at a 4 K approach, 52 MWh/yr at 10 K). Relative
 humidity (40-70 %) only sets the tower's wet bulb; its fans already run slowly, so tower electricity (50 MWh/yr) and
-water do not change at the reported precision, and the tower is never short of its target. The synthetic year still
-stays below the station records (35 °C in 2018, 37.8 °C in 1976); a measured weather file would make the trim hours
-more defensible.
+water do not change at the reported precision, and the tower is never short of its target. The measured typical year
+(167 trim hours) falls inside this range, near the 8 K-approach and 4 K-sigma rows; neither it nor the synthetic
+years reach the station records (35 °C in 2018, 37.8 °C in 1976), so a hot year would need more trim than shown.
 
 **What the unpublished facility flow costs** (`scripts/run_climate_flow.py`):
 
@@ -758,7 +772,7 @@ therefore pessimistic.
 Open issues are tracked on [GitHub](https://github.com/arenchichmanian/coldplate-loop/issues). The ones that bear on
 results in this README:
 
-- **#32** Hrazdan study: synthesised weather year rather than a measured one (EPW/TMY).
+- Hrazdan study: the sensitivity and facility-flow sweeps still run on synthesised years; the main results use one measured typical year, which leaves out hot years (35 °C in 2018).
 - **#35** CFD at the lab condition, not the loop condition; mesh not fully converged.
 - **#40** facility side modelled as water; Vertiv rates it with 20 % glycol (about 3 % less heat per litre).
 

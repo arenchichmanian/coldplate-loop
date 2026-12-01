@@ -13,15 +13,18 @@ four ASSUMED plant options rejecting the CDU duty to outdoor air,
                  outdoor air + approach is above the facility water the loop needs (an integrated
                  economiser: the coil keeps carrying its share while the chiller trims)
 
-Hourly outdoor temperature is SYNTHESISED from monthly average highs and lows (published.HRAZDAN):
+Outdoor weather comes from either of two sources. measured_year() loads the measured typical year for
+the Hrazdan station (TMYx 2011-2025, published.HRAZDAN_TMYX): hourly dry bulb and relative humidity.
+synthetic_year() SYNTHESISES hourly temperature from monthly average highs and lows (published.HRAZDAN):
 a daily mean and swing interpolated between mid-month values, a sinusoidal day (peak 15:00) and a
-random day-to-day anomaly (AR(1), sigma ASSUMED 3 K). It is not a measured year; the results are
-for comparing options, and the hot tail is checked against the station records.
+random day-to-day anomaly (AR(1), sigma ASSUMED 3 K); it is kept for comparison and for sweeps.
 """
 
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -68,20 +71,30 @@ def synthetic_year(site: dict = pub.HRAZDAN, sigma_K: float = 3.0, seed: int = 0
     return T.ravel()
 
 
-def wet_bulb_C(T_dry: np.ndarray, rh: float = 0.55) -> np.ndarray:
-    """Stull (2011) wet-bulb approximation at a fixed relative humidity (ASSUMED 55 %)."""
+def measured_year(path: str | Path | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Hourly outdoor dry bulb [C] and relative humidity [%] of the measured Hrazdan typical year (TMYx)."""
+    path = Path(path) if path else Path(__file__).resolve().parents[2] / pub.HRAZDAN_TMYX["file"]
+    with open(path) as fh:
+        rows = list(csv.DictReader(line for line in fh if not line.startswith("#")))
+    return (np.array([float(r["T_dry_C"]) for r in rows]), np.array([float(r["RH_pct"]) for r in rows]))
+
+
+def wet_bulb_C(T_dry: np.ndarray, rh: float | np.ndarray = 0.55) -> np.ndarray:
+    """Stull (2011) wet-bulb approximation; rh as a fraction, fixed (ASSUMED 55 %) or hourly."""
     RH = rh * 100.0
     return (T_dry * np.arctan(0.151977 * np.sqrt(RH + 8.313659)) + np.arctan(T_dry + RH)
             - np.arctan(RH - 1.676331) + 0.00391838 * RH**1.5 * np.arctan(0.023101 * RH) - 4.686035)
 
 
-def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, plant: Plant = Plant()) -> dict:
+def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, plant: Plant = Plant(),
+           rh_pct: np.ndarray | None = None) -> dict:
     """Electricity [MWh/yr] and water [m3/yr] for each plant option, holding facility water at T_fws_C.
 
     Dry cooler: fans slow down when the air is colder than needed. Required air flow ~ 1 / (T_fws - T_out)
     against the design approach, fan power ~ air flow^3 (affinity laws), capped at full speed. In hours
     where T_out + approach > T_fws, the coil at full fans covers the share (T_fws - T_out) / approach of
-    the heat and a trim chiller the rest.
+    the heat and a trim chiller the rest. rh_pct gives hourly relative humidity [%] (a measured year);
+    without it the fixed plant.rh is used.
     """
     n = len(T_out)
     base_kW = cdu_pump_kW + plant.primary_pump_kW
@@ -89,7 +102,7 @@ def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, p
     chiller_kWh = (Q_kW / plant.COP_chiller + base_kW) * n
     # cooling tower (assumed always able to reach T_fws: checked against wet bulb below)
     # tower fans slow down the same way as the dry cooler's, on the wet-bulb margin
-    T_wb = wet_bulb_C(T_out, plant.rh)
+    T_wb = wet_bulb_C(T_out, plant.rh if rh_pct is None else np.asarray(rh_pct) / 100.0)
     wb_margin = T_fws_C - T_wb
     tower_speed = np.where(wb_margin > plant.tower_approach_K, plant.tower_approach_K / np.maximum(wb_margin, 1e-9), 1.0)
     tower_kWh = float(np.sum(Q_kW * plant.fan_frac_tower * plant.altitude_factor * tower_speed**3 + base_kW))

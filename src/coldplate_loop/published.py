@@ -98,3 +98,10 @@ HRAZDAN = {
     "recent_record_high_C": 35.0,
     "notes": "Monthly averages only: hourly values are synthesised (climate.py), not measured.",
 }
+# Measured typical year: TMYx for the Hrazdan station itself (WMO 377920, 40.483 N 44.750 E, 1761 m; the station
+# sits about 90 m above the town's 1,675 m). Typical months chosen from NCEI ISD hourly observations with ERA5
+# gap-filling, 2015-2024. Only dry bulb and relative humidity are kept, in data/hrazdan_tmyx_2011-2025.csv.
+HRAZDAN_TMYX_SOURCE = ("https://climate.onebuilding.org/WMO_Region_2_Asia/ARM_Armenia/KT_Kotayk/"
+                       "ARM_KT_Hrazdan.377920_TMYx.2011-2025.zip")
+HRAZDAN_TMYX = {"wmo": 377920, "lat": 40.483, "lon": 44.750, "elevation_m": 1761.0,
+                "file": "data/hrazdan_tmyx_2011-2025.csv", "period": "2015-2024"}
