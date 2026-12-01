@@ -1,13 +1,17 @@
 """Site climate and the facility-side cooling plant: hours, electricity and water over a year.
 
 The loop model ends at the CDU's facility (primary) water. This module adds what makes that water:
-three ASSUMED plant options rejecting the CDU duty to outdoor air,
+four ASSUMED plant options rejecting the CDU duty to outdoor air,
 
-  chiller        mechanical cooling all year (COP_CHILLER), condenser heat to a dry cooler
+  chiller        mechanical cooling all year (COP_CHILLER), condenser heat to a dry cooler: an upper
+                 bound, no real plant in a cold climate runs this way
+  economiser     chiller plus a waterside economiser coil that takes the whole load when the air is cold
+                 enough; otherwise the chiller takes all of it (non-integrated, the fair baseline)
   cooling tower  open evaporative tower: little fan power, but water evaporates (and is bled off);
                  below 0 C outdoors it is assumed to run dry (no evaporation); basin heating not modelled
   dry cooler     air-cooled coil and fans only, no water; a trim chiller covers any hours where
-                 outdoor air + approach is above the facility water the loop needs
+                 outdoor air + approach is above the facility water the loop needs (an integrated
+                 economiser: the coil keeps carrying its share while the chiller trims)
 
 Hourly outdoor temperature is SYNTHESISED from monthly average highs and lows (published.HRAZDAN):
 a daily mean and swing interpolated between mid-month values, a sinusoidal day (peak 15:00) and a
@@ -37,6 +41,7 @@ class Plant:
     cycles: float = 4.0                # cycles of concentration: blowdown = evaporation / (cycles - 1)
     COP_chiller: float = 5.0           # chiller electricity per kW of cooling (incl. its condenser fans)
     primary_pump_kW: float = 4.3       # facility pump: 150 kPa at 1200 L/min, 70 % wire-to-water
+    rh: float = 0.55                   # outdoor relative humidity, all year (sets the tower's wet bulb)
     air_density: float = 0.98          # kg/m3 at 1675 m (pub.HRAZDAN_ELEVATION_m): ~82.8 kPa standard pressure
                                        # with ~22 C air; fan power ~ 1/density^2 for the same air mass
 
@@ -84,7 +89,8 @@ def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, p
     chiller_kWh = (Q_kW / plant.COP_chiller + base_kW) * n
     # cooling tower (assumed always able to reach T_fws: checked against wet bulb below)
     # tower fans slow down the same way as the dry cooler's, on the wet-bulb margin
-    wb_margin = T_fws_C - wet_bulb_C(T_out)
+    T_wb = wet_bulb_C(T_out, plant.rh)
+    wb_margin = T_fws_C - T_wb
     tower_speed = np.where(wb_margin > plant.tower_approach_K, plant.tower_approach_K / np.maximum(wb_margin, 1e-9), 1.0)
     tower_kWh = float(np.sum(Q_kW * plant.fan_frac_tower * plant.altitude_factor * tower_speed**3 + base_kW))
     # below 0 C outdoors the tower is assumed to run dry (or be bypassed to a dry coil): no evaporation or blowdown
@@ -92,7 +98,7 @@ def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, p
     evap_kg = float(np.sum(Q_kW * latent / H_FG_kJ_kg)) * 3600
     water_m3 = evap_kg / 1000 * (1 + 1 / (plant.cycles - 1))
     tower_dry_h = int(np.sum(T_out < 0.0))
-    tower_short_h = int(np.sum(wet_bulb_C(T_out) + plant.tower_approach_K > T_fws_C))
+    tower_short_h = int(np.sum(T_wb + plant.tower_approach_K > T_fws_C))
     # dry cooler with trim chiller
     margin = T_fws_C - T_out
     frac_air = np.clip(margin / plant.approach_K, 0.0, 1.0)          # share the coil can reject at full fans
@@ -102,9 +108,13 @@ def annual(T_out: np.ndarray, Q_kW: float, T_fws_C: float, cdu_pump_kW: float, p
     trim_kW = Q_kW * (1 - frac_air) / plant.COP_chiller
     dry_kWh = float(np.sum(fan_kW + trim_kW + base_kW))
     trim_h = int(np.sum(frac_air < 1.0))
+    # chiller with a (non-integrated) waterside economiser: the same coil carries the load alone when it can;
+    # in any other hour the chiller carries all of it and the coil is bypassed
+    free = frac_air >= 1.0
+    econ_kWh = float(np.sum(np.where(free, fan_kW, Q_kW / plant.COP_chiller) + base_kW))
     return dict(
         T_fws_C=T_fws_C, Q_kW=Q_kW,
-        chiller_MWh=chiller_kWh / 1e3, tower_MWh=tower_kWh / 1e3, dry_MWh=dry_kWh / 1e3,
+        chiller_MWh=chiller_kWh / 1e3, econ_MWh=econ_kWh / 1e3, tower_MWh=tower_kWh / 1e3, dry_MWh=dry_kWh / 1e3,
         tower_water_m3=water_m3, tower_short_h=tower_short_h, tower_dry_h=tower_dry_h, dry_trim_h=trim_h,
         dry_trim_MWh=float(np.sum(trim_kW)) / 1e3,
         WUE_tower_L_per_kWh=water_m3 * 1000 / (Q_kW * n),

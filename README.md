@@ -21,7 +21,7 @@ Published-data loop: 10 Lenovo GB300 NVL72 racks at 121.5 kW to liquid, one Vert
 | How fast does a blocked rack overheat? | plates +20 K in about 6 s; with throttling the trapped coolant still reaches about 116 °C in 5 min | plate thermal mass and no-flow coupling assumed |
 | Reduced-order model | bilinear, order 15: 0.15-0.66 K RMSE on supply and return | valid only inside its training range; the Kalman filter removes the bias on all three outputs without adding noise to the unmeasured plate |
 | Can pump speed alone hold 45 °C at warm facility water? | no: a facility-side actuator is needed (MPC study) | |
-| Hrazdan, Armenia: cooling plant (hypothetical) | dry coolers alone cover 99.6 % of hours; a cooling tower saves about 14 MWh a year (22 %) but uses about 12,000 m³ of water; lowest electricity near 1000 L/min facility flow | synthesised weather year, assumed plant (#32); 1,675 m, above Lenovo's 1,524 m support limit |
+| Hrazdan, Armenia: cooling plant (hypothetical) | dry coolers alone cover 99.6 % of hours (96.5-99.9 % over the plant assumptions); about 5 MWh a year below a chiller plant with economiser; a cooling tower saves about 14 MWh a year (22 %) but uses about 12,000 m³ of water; lowest electricity near 1000 L/min facility flow | synthesised weather year, assumed plant (#32); 1,675 m, above Lenovo's 1,524 m support limit |
 | Cold-plate correlation vs 2D CFD | correlation about 20 % above the CFD; flow dependence close | 2D, lab condition, mesh not fully converged (#35) |
 | Load headroom (operating map) | no chip throttling up to 200 kW per rack with either plate model; the limits are the 45 °C supply and, above about 36 °C facility water at design load, the spare pump | throttling point (90 °C) assumed |
 | Control tipping point | above about 215 kW per rack the controlled loop has several operating points; at 220.6 kW the supply jumps from 40.0 to 45.2 °C | above Lenovo's peak rack power, within the CDU maximum |
@@ -60,6 +60,7 @@ python scripts/run_operating_map.py      # load x facility temperature map of li
 python scripts/run_facility_flow.py      # allowed facility temperature vs facility flow (~2 min)
 python scripts/run_climate_energy.py     # Hrazdan: dry-cooler hours, plant electricity and water
 python scripts/run_climate_flow.py       # Hrazdan: yearly electricity vs facility water flow (~3 min)
+python scripts/run_climate_sensitivity.py  # Hrazdan: one-factor sweep of approach, weather sigma, RH
 python cfd/pinfin_cell/run_case.py       # OpenFOAM 2D check of the pin-fin correlation (needs OpenFOAM + gmsh, ~40 min)
 python scripts/run_thermal.py      # temperatures and CDU duty (assumed-data case)
 python scripts/run_validation.py   # datasheet-calibrated case, prints the comparison
@@ -695,24 +696,47 @@ ASSUMED (`climate.Plant`): dry-cooler approach 6 K, chiller COP 5, fan power 2 %
 heat at full speed, raised for the thinner air at 1,675 m ([Wikipedia](https://en.wikipedia.org/wiki/Hrazdan); 0.98 kg/m³
 at ~22 °C, so fan power x1.5), tower cycles of concentration 4. Below 0 °C outdoors the tower is ASSUMED to run dry
 (no evaporation or blowdown); basin heating is not modelled.
-The chiller option runs mechanical cooling all year with no economiser: it is an upper-bound baseline, not a realistic
-plant (issue #32).
+The chiller-only option runs mechanical cooling all year: it is an upper bound that no plant in this climate would
+use. The fair baseline is a chiller with a waterside economiser: the same dry coil carries the whole load whenever it
+can, and the chiller carries all of it otherwise (non-integrated). The dry cooler with trim is the integrated version,
+where the coil keeps its share while the chiller trims.
 
-| Facility water | CDU pump | Dry cooler alone suffices | Chiller | Cooling tower | Dry cooler + trim | Tower water | Tower dry (< 0 °C) / short of target |
-|---|---|---|---|---|---|---|---|
-| 32 °C (baseline) | 1.4 kW, 44 % | 99.6 % of hours (32 h trim, 105 h worst year) | 2180 MWh/yr | 50 MWh/yr | 64 MWh/yr | 12,040 m3/yr | 2,870 h / 0 h |
-| 38 °C | 10.8 kW, 87 % | 100 % | 2280 MWh/yr | 133 MWh/yr | 137 MWh/yr | 12,130 m3/yr | 2,870 h / 0 h |
+| Facility water | CDU pump | Dry cooler alone suffices | Chiller only | Chiller + economiser | Cooling tower | Dry cooler + trim | Tower water | Tower dry (< 0 °C) / short of target |
+|---|---|---|---|---|---|---|---|---|
+| 32 °C (baseline) | 1.4 kW, 44 % | 99.6 % of hours (32 h trim, 105 h worst year) | 2180 MWh/yr | 69 MWh/yr | 50 MWh/yr | 64 MWh/yr | 12,040 m3/yr | 2,870 h / 0 h |
+| 38 °C | 10.8 kW, 87 % | 100 % | 2280 MWh/yr | 137 MWh/yr | 133 MWh/yr | 137 MWh/yr | 12,130 m3/yr | 2,870 h / 0 h |
 
 The 38 °C row is above the 37.7 °C facility limit (supply 45.3 °C); it is kept to show the trend.
 
-Reading: in Hrazdan's climate a dry cooler covers essentially the whole year, so a chiller-only plant would spend about
-2.1 GWh a year more than needed. An evaporative tower saves about 14 MWh a year (22 %) over the dry cooler, at the cost
+Reading: in Hrazdan's climate a dry cooler covers essentially the whole year. Against a chiller plant with an
+economiser, running the coil alongside the chiller (dry cooler + trim) saves only about 5 MWh a year (7 %); the
+chiller-only figure is not a saving any real plant would see. An evaporative tower saves about 14 MWh a year (22 %) over the dry cooler, at the cost
 of evaporating about 12,000 m3 of water (1.1 L per kWh of heat, with the tower dry in the ~2,870 sub-zero hours) and
 needing freeze protection in winter. The tower reaches its target water temperature in every hour (0 h short). Running the
 facility water warmer does not pay here: the outdoor air is already cold enough, and warmer water makes the Lenovo
 control ask for more flow, so the CDU pump draws about 8 times more (affinity law, power ~ speed^3).
 Hrazdan sits at 1,675 m, above the 0-1,524 m altitude range Lenovo states for the rack; the site is a
 case study of the plant, not a qualified install location.
+
+**How much the result depends on the assumptions** (`scripts/run_climate_sensitivity.py`, one factor at a time,
+32 °C facility water, median of 20 synthetic years):
+
+| Assumption | Value | Dry cooler alone suffices | Trim hours (median / worst year) | Dry cooler + trim | Chiller + economiser |
+|---|---|---|---|---|---|
+| Dry-cooler approach | 4 K | 99.9 % | 7 h / 29 h | 54 MWh/yr | 56 MWh/yr |
+| | **6 K** (baseline) | 99.6 % | 32 h / 105 h | 64 MWh/yr | 69 MWh/yr |
+| | 8 K | 98.7 % | 116 h / 233 h | 82 MWh/yr | 101 MWh/yr |
+| | 10 K | 96.5 % | 310 h / 433 h | 111 MWh/yr | 163 MWh/yr |
+| Day-to-day sigma | 2 K | 99.9 % | 6 h / 26 h | 61 MWh/yr | 62 MWh/yr |
+| | **3 K** (baseline) | 99.6 % | 32 h / 105 h | 64 MWh/yr | 69 MWh/yr |
+| | 4 K | 99.0 % | 84 h / 203 h | 70 MWh/yr | 82 MWh/yr |
+
+The headline holds: the dry cooler alone covers at least 96.5 % of the year across these ranges. What moves is the
+trim chiller, and with it the gap to the economiser plant (2 MWh/yr at a 4 K approach, 52 MWh/yr at 10 K). Relative
+humidity (40-70 %) only sets the tower's wet bulb; its fans already run slowly, so tower electricity (50 MWh/yr) and
+water do not change at the reported precision, and the tower is never short of its target. The synthetic year still
+stays below the station records (35 °C in 2018, 37.8 °C in 1976); a measured weather file would make the trim hours
+more defensible.
 
 **What the unpublished facility flow costs** (`scripts/run_climate_flow.py`):
 
@@ -734,7 +758,7 @@ therefore pessimistic.
 Open issues are tracked on [GitHub](https://github.com/arenchichmanian/coldplate-loop/issues). The ones that bear on
 results in this README:
 
-- **#32** Hrazdan study: chiller-only baseline, no sensitivity on the plant assumptions.
+- **#32** Hrazdan study: synthesised weather year rather than a measured one (EPW/TMY).
 - **#35** CFD at the lab condition, not the loop condition; mesh not fully converged.
 - **#40** facility side modelled as water; Vertiv rates it with 20 % glycol (about 3 % less heat per litre).
 
