@@ -23,6 +23,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import minimize
 
+from . import published as pub
 from .calibration import required_rack_flow_Lpm
 from .estimator import KalmanFilter
 from .loop import LPM
@@ -33,7 +34,7 @@ from .transient import Inputs, LoopTransient
 @dataclass
 class MPCConfig:
     T_set: float = 55.0          # return setpoint [C] (the Lenovo table's implied return)
-    T_sup_max: float = 45.0      # supply constraint [C] (Lenovo)
+    T_sup_max: float = pub.LENOVO_GB300["max_inlet_C"]   # supply constraint [C] (Lenovo)
     horizon: int = 60            # s
     block: int = 10              # s per speed decision
     w_ret: float = 1.0
