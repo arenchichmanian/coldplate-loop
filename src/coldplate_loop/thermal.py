@@ -161,7 +161,11 @@ def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
     converged = False
 
     for it in range(1, max_iter + 1):
-        fl = coolant(cfg.fluid.name, T_mean)
+        try:
+            fl = coolant(cfg.fluid.name, T_mean)
+        except ValueError as e:
+            raise ValueError(f"CoolProp failed at T_mean = {T_mean:.1f} C (fluid {cfg.fluid.name}); "
+                            f"the fixed-point iteration wandered outside the valid temperature range") from e
         sol = build_tcs_loop(replace(cfg, fluid=fl)).solve()
         if not sol.converged:
             raise RuntimeError("hydraulic solve did not converge")
@@ -179,7 +183,13 @@ def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
 
         UA = hx_UA_W_per_K(th, Q_tot)
         eps, Cmin, _, NTU = hx_effectiveness(C_tcs, C_f, UA)
-        T_sup = th.T_fws_in + Q_hx / (eps * Cmin) - Q_hx / C_tcs
+        # No flow: the heat exchanger can't transfer heat, so the loop is stuck at the facility water temperature.
+        # eps and Cmin are already zero from hx_effectiveness; guard against the divisions below.
+        if C_tcs <= 1e-6 or eps * Cmin <= 1e-12:
+            T_sup = th.T_fws_in
+            Q_hx = 0.0
+        else:
+            T_sup = th.T_fws_in + Q_hx / (eps * Cmin) - Q_hx / C_tcs
 
         dT = np.where(no_flow, np.nan, P_live / (m * fl.cp))
         T_out = T_sup + dT
