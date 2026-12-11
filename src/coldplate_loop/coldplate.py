@@ -52,8 +52,27 @@ def gnielinski(Re: float, Pr: float) -> float:
     return (f / 8) * (Re - 1000) * Pr / (1 + 12.7 * math.sqrt(f / 8) * (Pr ** (2 / 3) - 1))
 
 
+def _resistance_terms(R_tim: float, R_base: float, R_conv: float, q_Lpm: float, fl: Fluid) -> dict:
+    """The R_tim/R_base/R_conv/R_cal/R_out/R_in block shared by both plate models."""
+    m_dot = fl.rho * q_Lpm * LPM
+    R_cal = 1.0 / (2 * m_dot * fl.cp)        # mean coolant rise relative to inlet
+    R_out = R_tim + R_base + R_conv
+    return dict(R_tim=R_tim, R_base=R_base, R_conv=R_conv, R_cal=R_cal,
+                R_out=R_out, R_in=R_out + R_cal)
+
+
+class _PlateModel:
+    """Shared R_out(q) evaluation for the correlation plates."""
+
+    def resistances(self, q_Lpm: float, fl: Fluid) -> dict:
+        raise NotImplementedError
+
+    def R_out(self, q_Lpm, fl: Fluid):
+        return np.vectorize(lambda q: self.resistances(max(float(q), 1e-6), fl)["R_out"])(q_Lpm)
+
+
 @dataclass
-class ChannelColdPlate:
+class ChannelColdPlate(_PlateModel):
     w: float = 0.3e-3            # channel width [m]  (calibrated)
     H: float = 3.0e-3            # channel height [m] (calibrated)
     t_fin: float | None = None   # fin thickness [m]; None = equal to w
@@ -110,14 +129,9 @@ class ChannelColdPlate:
         hA_eff = h * (A_base_wet + eta_f * A_fin)
         R_conv = 1.0 / hA_eff
         R_base = self.t_base / (self.k_fin * self.L * self.W)
-        m_dot = fl.rho * q_Lpm * LPM
-        R_cal = 1.0 / (2 * m_dot * fl.cp)        # mean coolant rise relative to inlet
-        return dict(R_tim=self.R_tim, R_base=R_base, R_conv=R_conv, R_cal=R_cal,
-                    R_out=self.R_tim + R_base + R_conv, R_in=self.R_tim + R_base + R_conv + R_cal,
-                    h=h, eta_f=eta_f, Re=self.reynolds(q_Lpm, fl))
-
-    def R_out(self, q_Lpm, fl: Fluid):
-        return np.vectorize(lambda q: self.resistances(max(float(q), 1e-6), fl)["R_out"])(q_Lpm)
+        terms = _resistance_terms(self.R_tim, R_base, R_conv, q_Lpm, fl)
+        terms.update(h=h, eta_f=eta_f, Re=self.reynolds(q_Lpm, fl))
+        return terms
 
 
 def calibrate_to_literature(plate: str = "Cu_diamond_pin", T_water_C: float = 25.0) -> tuple[ChannelColdPlate, dict]:
@@ -158,7 +172,7 @@ def zukauskas_Nu(Re: float, Pr: float) -> float:
 
 
 @dataclass
-class PinFinColdPlate:
+class PinFinColdPlate(_PlateModel):
     """Staggered circular pins of diameter D, height H, transverse and longitudinal pitch S = pitch_ratio*D,
     on a base L x W. Coolant flows along L through the array. Only the thermal side is modelled (the
     rack dp in the loop comes from the Lenovo whole-rack curve, so plate dp is not needed there)."""
@@ -197,13 +211,9 @@ class PinFinColdPlate:
         A_base_wet = self.L * self.W - self.n_pins * math.pi * self.D**2 / 4
         R_conv = 1.0 / (h * (A_base_wet + eta_f * A_pins))
         R_base = self.t_base / (self.k_fin * self.L * self.W)
-        R_cal = 1.0 / (2 * fl.rho * q_Lpm * LPM * fl.cp)
-        return dict(R_tim=self.R_tim, R_base=R_base, R_conv=R_conv, R_cal=R_cal,
-                    R_out=self.R_tim + R_base + R_conv, R_in=self.R_tim + R_base + R_conv + R_cal,
-                    h=h, eta_f=eta_f, Re=Re)
-
-    def R_out(self, q_Lpm, fl: Fluid):
-        return np.vectorize(lambda q: self.resistances(max(float(q), 1e-6), fl)["R_out"])(q_Lpm)
+        terms = _resistance_terms(self.R_tim, R_base, R_conv, q_Lpm, fl)
+        terms.update(h=h, eta_f=eta_f, Re=Re)
+        return terms
 
 
 def calibrate_pinfin_to_literature(plate: str = "Cu_diamond_pin", T_water_C: float = 25.0) -> tuple[PinFinColdPlate, dict]:
