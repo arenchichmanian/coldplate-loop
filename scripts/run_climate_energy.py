@@ -20,15 +20,22 @@ from coldplate_loop import published as pub
 from coldplate_loop.calibration import datasheet_configs
 from coldplate_loop.climate import Plant, annual, measured_year, synthetic_year
 from coldplate_loop.control import solve_controlled
+from coldplate_loop.studies import max_facility_temperature
 
 plant = Plant()
 cfg, th = datasheet_configs("Cu_diamond_pin")
 years = [synthetic_year(seed=s) for s in range(20)]
 T_meas, RH_meas = measured_year()
 
+# Facility-water limit with the calibrated model (PG20 facility side)
+T_limit, _ = max_facility_temperature()
+print(f"Calibrated facility-water limit: {T_limit:.2f} C (PG20 facility side)")
+
 rows = []
-for T_fws in (32.0, 38.0):                     # baseline design, and close to the 38.8 C limit
+for T_fws in (32.0, T_limit):               # baseline design, and at the calibrated limit
     c = solve_controlled(cfg, replace(th, T_fws_in=T_fws))
+    if c.out_of_spec_supply:
+        print(f"WARNING: T_fws = {T_fws:.1f} C is out of spec (T_sup = {c.thermal.T_sup:.2f} C > 45 C)")
     Q_kW, pump_kW = c.thermal.Q_hx_W / 1e3, c.thermal.Q_pump_W / 1e3
     res = [annual(T, Q_kW, T_fws, pump_kW, plant) for T in years]
     med = {"year": "synthetic (median of 20)", **{k: float(np.median([r[k] for r in res])) for k in res[0]}}
@@ -51,7 +58,7 @@ fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(15, 4.4), gridspec_kw=dict(width
 T = np.sort(np.concatenate(years))[::-1]
 a1.plot(np.arange(1, len(T) + 1) / len(years), T, color="C0", label="synthesised (20 years pooled)")
 a1.plot(np.arange(1, 8761), np.sort(T_meas)[::-1], color="k", lw=1.2, label="measured typical year (TMYx)")
-for T_fws, col in ((32.0, "C1"), (38.0, "C3")):
+for T_fws, col in ((32.0, "C1"), (T_limit, "C3")):
     lim = T_fws - plant.approach_K
     a1.axhline(lim, color=col, ls="--", lw=1)
     a1.text(9000, lim + 0.4, f"dry cooler alone OK below {lim:.0f} C (water {T_fws:.0f} C)", fontsize=7.5,
