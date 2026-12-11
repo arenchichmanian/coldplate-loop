@@ -80,7 +80,7 @@ class ChannelColdPlate(_PlateModel):
     W: float = 0.075             # plate width [m]
     t_base: float = 2.0e-3       # base thickness [m] (ASSUMED)
     k_fin: float = 390.0         # copper [W/m K]
-    R_tim: float = 1.2e-3        # [K/W] published TIM resistance
+    R_tim: float = pub.COLD_PLATE["TIM_K_per_kW"] * 1e-3   # [K/W] published TIM resistance
     K_minor: float = 1.5         # inlet + outlet + header losses on channel velocity (ASSUMED)
 
     @property
@@ -183,7 +183,7 @@ class PinFinColdPlate(_PlateModel):
     W: float = 0.075
     t_base: float = 2.0e-3
     k_fin: float = 390.0
-    R_tim: float = 1.2e-3
+    R_tim: float = pub.COLD_PLATE["TIM_K_per_kW"] * 1e-3
 
     @property
     def S(self) -> float:
