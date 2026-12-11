@@ -7,23 +7,20 @@ All plant figures are ASSUMED (climate.Plant). Each case is run on outdoor years
 Usage:  python scripts/run_climate_energy.py
 """
 
-import csv
 from dataclasses import replace
-from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import save_fig, write_csv_dicts
 
 from coldplate_loop import published as pub
 from coldplate_loop.calibration import datasheet_configs
 from coldplate_loop.climate import Plant, annual, measured_year, synthetic_year
 from coldplate_loop.control import solve_controlled
 
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 plant = Plant()
 cfg, th = datasheet_configs("Cu_diamond_pin")
 years = [synthetic_year(seed=s) for s in range(20)]
@@ -48,10 +45,7 @@ for T_fws in (32.0, 38.0):                     # baseline design, and close to t
               f"{r['econ_MWh']:.0f}, tower {r['tower_MWh']:.0f}, dry cooler {r['dry_MWh']:.0f}; tower water "
               f"{r['tower_water_m3']:.0f} m3/yr (WUE {r['WUE_tower_L_per_kWh']:.2f} L/kWh)")
 
-with open(OUT / "climate_energy_hrazdan.csv", "w", newline="") as fh:
-    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-    w.writeheader()
-    w.writerows(rows)
+write_csv_dicts("climate_energy_hrazdan.csv", rows)
 
 fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(15, 4.4), gridspec_kw=dict(width_ratios=[1.3, 1.2, 1.2]))
 T = np.sort(np.concatenate(years))[::-1]
@@ -89,5 +83,5 @@ for i, v in enumerate(water):
     a3.text(i, v / 1e3 + 0.3, f"{v:,.0f} m3", ha="center", fontsize=8)
 a3.grid(alpha=0.3, axis="y")
 fig.tight_layout()
-fig.savefig(OUT / "climate_energy_hrazdan.png", dpi=150)
+save_fig(fig, "climate_energy_hrazdan.png", dpi=150)
 print("wrote results/climate_energy_hrazdan.png and .csv")

@@ -3,14 +3,13 @@
 Usage:  python scripts/run_validation.py   (writes results/cdu_curve_vs_datasheet.png, results/rack_curve_vs_lenovo.png)
 """
 
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from CoolProp.CoolProp import PropsSI
+from results_io import RESULTS, save_fig
 
 from coldplate_loop import published as pub
 from coldplate_loop.calibration import (
@@ -24,9 +23,6 @@ from coldplate_loop.calibration import (
 )
 from coldplate_loop.control import required_speed_for_supply, solve_controlled
 from coldplate_loop.loop import LPM, rack_flows_Lpm
-
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 
 res = {}
 for plate in ("Cu_diamond_pin", "CuW_diamond_pin"):
@@ -78,7 +74,7 @@ ax.set(xlabel="Secondary flow [L/min]", ylabel="External dp [kPa]", title="Verti
 ax.grid(alpha=0.3)
 ax.legend(fontsize=8)
 fig.tight_layout()
-fig.savefig(OUT / "cdu_curve_vs_datasheet.png", dpi=160)
+save_fig(fig, "cdu_curve_vs_datasheet.png")
 
 # Rack curve vs Lenovo points
 fig, ax = plt.subplots(figsize=(6.5, 4.2))
@@ -89,5 +85,5 @@ ax.set(xlabel="Rack flow [L/min]", ylabel="Rack pressure drop [kPa]", title="Rac
 ax.grid(alpha=0.3)
 ax.legend(fontsize=8)
 fig.tight_layout()
-fig.savefig(OUT / "rack_curve_vs_lenovo.png", dpi=160)
-print("wrote figures to", OUT)
+save_fig(fig, "rack_curve_vs_lenovo.png")
+print("wrote figures to", RESULTS)

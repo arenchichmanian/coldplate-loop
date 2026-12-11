@@ -3,14 +3,12 @@
 Usage:  python scripts/run_rom.py   (writes results/rom_validation.png, results/rom_order.png, results/rom_summary.csv)
 """
 
-import csv
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import RESULTS, save_fig, write_csv_rows
 
 from coldplate_loop.rom import (
     OUTPUT_NAMES,
@@ -23,7 +21,6 @@ from coldplate_loop.rom import (
 from coldplate_loop.scenarios import setup
 from coldplate_loop.transient import Inputs
 
-OUT = Path(__file__).resolve().parents[1] / "results"
 cfg, th, st, m = setup(controller="fixed")
 N = cfg.n_racks
 rows = []
@@ -66,7 +63,7 @@ ax.set(xlabel="Delays d (model order = 3d)", ylabel="RMSE on held-out random cas
 ax.grid(alpha=0.3, which="both")
 ax.legend(fontsize=7, ncol=2)
 fig.tight_layout()
-fig.savefig(OUT / "rom_order.png", dpi=160)
+save_fig(fig, "rom_order.png")
 
 # ---- chosen model
 D = 5
@@ -92,10 +89,6 @@ for ax, (name, (U, Y, res)) in zip(axes.ravel(), data.items()):
     ax.legend(fontsize=7)
 fig.suptitle(f"Bilinear time-delay ROM (order {rom.order}) vs full transient model ({m.ns} states); trained on random inputs only", fontsize=10)
 fig.tight_layout()
-fig.savefig(OUT / "rom_validation.png", dpi=160)
-
-with open(OUT / "rom_summary.csv", "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["case", "output", "rmse_K", "max_abs_K"])
-    w.writerows(rows)
-print("wrote", OUT)
+save_fig(fig, "rom_validation.png")
+write_csv_rows("rom_summary.csv", ["case", "output", "rmse_K", "max_abs_K"], rows)
+print("wrote", RESULTS)

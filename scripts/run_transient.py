@@ -3,19 +3,15 @@
 Usage:  python scripts/run_transient.py   (writes results/transient_*.png and results/transient_summary.csv)
 """
 
-import csv
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import RESULTS, save_fig, write_csv_rows
 
 from coldplate_loop.scenarios import blocked_rack, facility_step, load_step, pump_trip, settle_time
 
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 summary = []
 PLATE_SHOW_MAX = 150.0   # above this the chips would have throttled or shut down; the model has no protection
 
@@ -51,7 +47,7 @@ b.set(xlabel="Time [s]", ylabel="L/min  |  kW")
 b.legend(fontsize=8)
 b.grid(alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "transient_load_step.png", dpi=160)
+save_fig(fig, "transient_load_step.png")
 
 # ---- 2. blocked rack --------------------------------------------------------------
 print("2. Rack 4 branch blocked at t = 60 s, pump speed held")
@@ -86,7 +82,7 @@ b.set(xlabel="Time [s]", ylabel="L/min")
 b.legend(fontsize=8)
 b.grid(alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "transient_blocked_rack.png", dpi=160)
+save_fig(fig, "transient_blocked_rack.png")
 
 # ---- 3. pump trip ------------------------------------------------------------------
 print("3. Pump trip at t = 60 s (5 s coast-down)")
@@ -116,7 +112,7 @@ b.set(xlabel="Time [s]", ylabel="L/min  |  %")
 b.legend(fontsize=8)
 b.grid(alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "transient_pump_trip.png", dpi=160)
+save_fig(fig, "transient_pump_trip.png")
 
 # ---- 4. facility water step --------------------------------------------------------
 print("4. Facility water +6 K step at t = 60 s (32 -> 38 C)")
@@ -140,10 +136,7 @@ b.set(xlabel="Time [s]", ylabel="L/min  |  %")
 b.legend(fontsize=8)
 b.grid(alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "transient_facility_step.png", dpi=160)
+save_fig(fig, "transient_facility_step.png")
 
-with open(OUT / "transient_summary.csv", "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["quantity", "value", "unit"])
-    w.writerows(summary)
-print("wrote", OUT)
+write_csv_rows("transient_summary.csv", ["quantity", "value", "unit"], summary)
+print("wrote", RESULTS)

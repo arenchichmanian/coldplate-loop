@@ -6,19 +6,14 @@ baseline), and a two-film exchanger whose film coefficient on each side scales w
 flow^0.5 (thermal.hx_UA_W_per_K, pinned to 342 kW/K at 1200 L/min on both sides; issue #31). Usage:  python scripts/run_facility_flow.py
 """
 
-import csv
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import save_fig, write_csv_dicts
 
 from coldplate_loop.studies import max_facility_temperature
-
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 
 flows = np.arange(600.0, 2401.0, 150.0)        # L/min; baseline assumption 1200
 rows = []
@@ -39,9 +34,6 @@ ax.set(xlabel="Facility (primary) water flow [L/min]", ylabel="Highest allowed f
 ax.grid(alpha=0.3)
 ax.legend(fontsize=8)
 fig.tight_layout()
-fig.savefig(OUT / "facility_flow_limit.png", dpi=150)
-with open(OUT / "facility_flow_limit.csv", "w", newline="") as fh:
-    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-    w.writeheader()
-    w.writerows(rows)
+save_fig(fig, "facility_flow_limit.png", dpi=150)
+write_csv_dicts("facility_flow_limit.csv", rows)
 print("wrote results/facility_flow_limit.png and .csv")

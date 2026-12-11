@@ -10,20 +10,17 @@ Usage:  python scripts/run_flow_temperature.py
 """
 
 from dataclasses import replace
-from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import save_fig
 
 from coldplate_loop.calibration import datasheet_configs, required_rack_flow_Lpm
 from coldplate_loop.control import solve_controlled, solve_thermal, speed_for_total_flow
 from coldplate_loop.fluids import coolant
-
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 
 cfg0, th0 = datasheet_configs("Cu_diamond_pin")
 T_FWS = 32.0
@@ -70,7 +67,7 @@ for ax, (P, title) in zip(axes, cases):
     print(f"{title}: operating point {r.thermal.T_sup:.2f} C, {q_op:.0f} L/min, pump {r.speed:.0%}")
 axes[0].set_ylabel("Total TCS flow [L/min]")
 fig.tight_layout()
-fig.savefig(OUT / "flow_vs_supply_temperature.png", dpi=150)
+save_fig(fig, "flow_vs_supply_temperature.png", dpi=150)
 print("wrote results/flow_vs_supply_temperature.png")
 
 
@@ -122,5 +119,5 @@ for ax, (title, unit, ths, val) in zip(axes, families):
 axes[0].set_ylabel("Total TCS flow [L/min]")
 fig.suptitle("Control fixed point: dots = operating points the solver returns", fontsize=10)
 fig.tight_layout()
-fig.savefig(OUT / "flow_vs_supply_temperature_cases.png", dpi=150)
+save_fig(fig, "flow_vs_supply_temperature_cases.png", dpi=150)
 print("wrote results/flow_vs_supply_temperature_cases.png")

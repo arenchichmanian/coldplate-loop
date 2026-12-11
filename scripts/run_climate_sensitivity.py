@@ -4,18 +4,15 @@ One factor at a time around the baseline (dry-cooler approach 6 K, day-to-day si
 years each, facility water at 32 C. Usage:  python scripts/run_climate_sensitivity.py
 """
 
-import csv
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
+from results_io import write_csv_dicts
 
 from coldplate_loop.calibration import datasheet_configs
 from coldplate_loop.climate import Plant, annual, synthetic_year
 from coldplate_loop.control import solve_controlled
 
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 T_FWS = 32.0
 SEEDS = range(20)
 SWEEPS = {"approach_K": (4.0, 6.0, 8.0, 10.0), "sigma_K": (2.0, 3.0, 4.0), "rh": (0.40, 0.55, 0.70)}
@@ -40,8 +37,5 @@ for factor, values in SWEEPS.items():
               f"economiser {med['econ_MWh']:.0f}, tower {med['tower_MWh']:.0f}; tower water {med['tower_water_m3']:.0f} m3, "
               f"short {med['tower_short_h']:.0f} h")
 
-with open(OUT / "climate_sensitivity_hrazdan.csv", "w", newline="") as fh:
-    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-    w.writeheader()
-    w.writerows(rows)
+write_csv_dicts("climate_sensitivity_hrazdan.csv", rows)
 print("wrote results/climate_sensitivity_hrazdan.csv")

@@ -3,19 +3,15 @@
 Usage:  python scripts/run_uncertainty.py   (~3 min on 8 cores, ~12 min serial; writes results/uncertainty.png, results/uncertainty.csv)
 """
 
-import csv
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import save_fig, write_csv_rows
 from scipy.stats import spearmanr
 
 from coldplate_loop.uncertainty import run
-
-OUT = Path(__file__).resolve().parents[1] / "results"
 
 
 def main():
@@ -24,10 +20,7 @@ def main():
     keys_p, keys_r = list(params[0]), list(results[0])
     P = np.array([[p[k] for k in keys_p] for p in params])
     R = np.array([[r[k] for k in keys_r] for r in results])
-    with open(OUT / "uncertainty.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(keys_p + keys_r)
-        w.writerows(np.hstack([P, R]).round(4).tolist())
+    write_csv_rows("uncertainty.csv", keys_p + keys_r, np.hstack([P, R]).round(4).tolist())
 
     def q(x): return np.nanpercentile(x, [5, 50, 95])
     ok = R[:, keys_r.index("failed")] == 0
@@ -61,7 +54,7 @@ def main():
         a.grid(alpha=0.3)
     fig.suptitle(f"Monte Carlo over assumed parameters, {N} samples (ranges in README)", fontsize=10)
     fig.tight_layout()
-    fig.savefig(OUT / "uncertainty.png", dpi=160)
+    save_fig(fig, "uncertainty.png")
     print("wrote results/uncertainty.csv and results/uncertainty.png")   # relative: the log is committed
 
 
