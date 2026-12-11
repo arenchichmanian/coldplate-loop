@@ -4,9 +4,9 @@ For each facility (primary) flow, finds the facility water temperature that hold
 target, then runs the Hrazdan year (climate.annual) for a dry cooler with trim chiller. Less flow means
 colder facility water for the same rack supply (fewer free-cooling hours, harder-working fans); more flow
 means more primary pumping (affinity law: power ~ flow^3 against the same piping, ASSUMED 4.3 kW at
-1200 L/min). Two targets: the 33.0 C baseline supply, and the 45 C limit. The CDU exchanger is the two-film
-model with h ~ flow^0.5 on each side (issue #31), so less facility flow also lowers UA; the constant-UA
-case is shown for the 33 C target for comparison.
+1200 L/min). Two targets: the calibrated baseline supply (~34.4 C with PG20), and the 45 C limit.
+The CDU exchanger is the two-film model with h ~ flow^0.5 on each side (issue #31), so less facility flow also
+lowers UA; the constant-UA case is shown for the baseline target for comparison.
 
 Usage:  python scripts/run_climate_flow.py   (about 3 minutes)
 """
@@ -30,8 +30,13 @@ years = [synthetic_year(seed=s) for s in range(20)]
 base = Plant()
 flows = np.arange(600.0, 2401.0, 200.0)
 
+# Get the calibrated baseline supply (facility water at 32 C)
+c_base = solve_controlled(cfg, th0)
+T_base = c_base.thermal.T_sup
+print(f"Calibrated baseline supply at 32 C facility water: {T_base:.2f} C")
+
 rows = []
-for target, n_ua in ((33.0, 0.5), (45.0, 0.5), (33.0, 0.0)):
+for target, n_ua in ((T_base, 0.5), (45.0, 0.5), (T_base, 0.0)):
     for F in flows:
         th = replace(th0, fws_flow_Lpm=float(F), UA_flow_exponent=n_ua)
         T_fws, status = bracketed_root(
@@ -59,12 +64,12 @@ for target, n_ua in ((33.0, 0.5), (45.0, 0.5), (33.0, 0.0)):
 write_csv_dicts("climate_flow_hrazdan.csv", rows)
 
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.4))
-for target, n_ua, col in ((33.0, 0.5, "C0"), (45.0, 0.5, "C3"), (33.0, 0.0, "0.55")):
+for target, n_ua, col in ((T_base, 0.5, "C0"), (45.0, 0.5, "C3"), (T_base, 0.0, "0.55")):
     r = [x for x in rows if x["target_supply_C"] == target and x["UA_exponent"] == n_ua]
     if n_ua == 0.0:                                             # reference: constant UA
         F = [x["fws_flow_Lpm"] for x in r]
-        a1.plot(F, [x["T_fws_C"] for x in r], "--", color=col, lw=1, label="supply 33 C, constant UA")
-        a2.plot(F, [x["total_MWh"] for x in r], "--", color=col, lw=1, label="total, 33 C, constant UA")
+        a1.plot(F, [x["T_fws_C"] for x in r], "--", color=col, lw=1, label=f"supply {T_base:.0f} C, constant UA")
+        a2.plot(F, [x["total_MWh"] for x in r], "--", color=col, lw=1, label=f"total, {T_base:.0f} C, constant UA")
         continue
     F = [x["fws_flow_Lpm"] for x in r]
     a1.plot(F, [x["T_fws_C"] for x in r], "o-", color=col, ms=4, label=f"rack supply held at {target:.0f} C")

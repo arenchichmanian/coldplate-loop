@@ -24,6 +24,10 @@ from coldplate_loop.fluids import coolant
 
 cfg0, th0 = datasheet_configs("Cu_diamond_pin")
 T_FWS = 32.0
+# Get the calibrated baseline supply (facility water at 32 C)
+c_base = solve_controlled(cfg0, th0)
+T_base = c_base.thermal.T_sup
+print(f"Calibrated baseline supply at 32 C facility water: {T_base:.2f} C")
 cases = [(121.5, "121.5 kW/rack (baseline)"), (278.955, "278.955 kW/rack (issue #25)")]
 
 fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
@@ -112,10 +116,10 @@ for ax, (title, unit, ths, val) in zip(axes, families):
     ax.set(title=f"Varying {title}", xlabel="TCS supply temperature [C]", xlim=(20.0, 50.0), ylim=(500, 2000))
     ax.grid(alpha=0.3)
     ax.legend(fontsize=7.5, loc="upper left", title="response at", title_fontsize=8)
-    sp = np.array([speed_for_total_flow(replace(cfg0, fluid=coolant(cfg0.fluid.name, 41.0)), q)[0] for q in Qs]) * 100
+    sp = np.array([speed_for_total_flow(replace(cfg0, fluid=coolant(cfg0.fluid.name, T_base + 8.0)), q)[0] for q in Qs]) * 100
     sec = ax.secondary_yaxis("right", functions=(lambda q, sp=sp: np.interp(q, Qs, sp),
                                                  lambda v, sp=sp: np.interp(v, sp, Qs)))
-    sec.set_ylabel("Pump speed [%] (at 33 C supply)")
+    sec.set_ylabel("Pump speed [%] (at calibrated baseline supply)")
 axes[0].set_ylabel("Total TCS flow [L/min]")
 fig.suptitle("Control fixed point: dots = operating points the solver returns", fontsize=10)
 fig.tight_layout()
