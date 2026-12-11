@@ -41,7 +41,7 @@ from .components import Pipe, Series
 from .control import ControlledResult
 from .fluids import coolant
 from .loop import LPM, LoopConfig, build_tcs_loop
-from .thermal import ThermalConfig, eps_counterflow, hx_UA_W_per_K
+from .thermal import ThermalConfig, hx_effectiveness, hx_UA_W_per_K
 
 CDU_EDGES = ("pump", "hx", "cdu_supply_pipe")   # collapsed into the single CDU volume
 
@@ -261,9 +261,8 @@ class LoopTransient:
         Q_pump = dp_pump * Q_tot / self.th.pump_efficiency
         C_tcs = max(m_tot * self.fluid.cp, 1e-6)
         T_hx_in = T_r0 + Q_pump / C_tcs
-        Cmin, Cmax = min(C_tcs, self.C_f), max(C_tcs, self.C_f)
         UA = hx_UA_W_per_K(self.th, Q_tot)
-        eps = eps_counterflow(UA / Cmin, Cmin / Cmax) if Cmin > 1e-6 else 0.0
+        eps, Cmin, _, _ = hx_effectiveness(C_tcs, self.C_f, UA)
         Q_hx = eps * Cmin * (T_hx_in - u.T_fws)
         T_hx_out = T_hx_in - Q_hx / C_tcs
         dT_cdu = m_tot * self.fluid.cp * (T_hx_out - T_cdu) / self.C_cdu
@@ -320,9 +319,8 @@ class LoopTransient:
         C_tcs = max(m_tot * self.fluid.cp, 1e-6)
         Q_pump = dp_pump * Q_tot / self.th.pump_efficiency
         T_hx_in = T_r0 + Q_pump / C_tcs
-        Cmin, Cmax = min(C_tcs, self.C_f), max(C_tcs, self.C_f)
         UA = hx_UA_W_per_K(self.th, Q_tot)
-        eps = eps_counterflow(UA / Cmin, Cmin / Cmax) if Cmin > 1e-6 else 0.0
+        eps, Cmin, _, _ = hx_effectiveness(C_tcs, self.C_f, UA)
         Q_hx = eps * Cmin * (T_hx_in - u.T_fws)
         if Q_tot / LPM < 1.0:
             T_r0 = np.nan                       # no flow: the return temperature is not defined
