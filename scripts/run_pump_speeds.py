@@ -5,22 +5,19 @@ Shows how the affinity laws move the operating point, and where the controlled b
 """
 
 from dataclasses import replace
-from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import save_fig
 
 from coldplate_loop import build_tcs_loop, system_curve
 from coldplate_loop.calibration import datasheet_configs, required_rack_flow_Lpm
 from coldplate_loop.control import solve_controlled
 from coldplate_loop.fluids import coolant
 from coldplate_loop.loop import LPM
-
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 
 cfg, th = datasheet_configs("Cu_diamond_pin")
 base = solve_controlled(cfg, th)                                   # controlled baseline
@@ -53,5 +50,5 @@ ax.set(xlabel="Total flow [L/min]", ylabel="Pressure [kPa]", ylim=(0, None),
 ax.grid(alpha=0.3)
 ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1.0))
 fig.tight_layout()
-fig.savefig(OUT / "pump_speeds_vs_system_curve.png", dpi=150)
+save_fig(fig, "pump_speeds_vs_system_curve.png", dpi=150)
 print("wrote results/pump_speeds_vs_system_curve.png")

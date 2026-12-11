@@ -3,20 +3,17 @@
 Usage:  python scripts/run_mpc.py   (~1 min; writes results/mpc.png, results/mpc_summary.csv, results/mpc.csv)
 """
 
-import csv
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import RESULTS, save_fig, write_csv_rows
 
 from coldplate_loop.mpc import MPCConfig, closed_loop
 from coldplate_loop.rom import fit_rom, generate_training_data
 from coldplate_loop.scenarios import setup
 
-OUT = Path(__file__).resolve().parents[1] / "results"
 cfg, th, st, m = setup(controller="fixed")
 runs = generate_training_data(m, n_runs=12, t_end=2400.0, seed=0)
 rom = fit_rom(runs, d=5, bilinear=True)
@@ -44,15 +41,10 @@ b.set(xlabel="Time [s]")
 b.legend(fontsize=8)
 b.grid(alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "mpc.png", dpi=160)
-with open(OUT / "mpc_summary.csv", "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["quantity", "value"])
-    w.writerows([(k, round(float(v), 3)) for k, v in rows])
-with open(OUT / "mpc.csv", "w", newline="") as f:          # the full closed-loop trace (was stale, #45)
-    w = csv.writer(f)
-    w.writerow(["t_s", "P_frac", "T_fws", "s_cmd", "T_sup", "T_ret", "T_plate_max", "T_ret_hat"])
-    for k in range(r.t.size):
-        w.writerow([f"{x:.4f}" for x in (r.t[k], r.P_frac[k], r.T_fws[k], r.s_cmd[k], r.T_sup[k], r.T_ret[k],
-                                          r.T_plate_max[k], r.T_ret_hat[k])])
-print("wrote", OUT)
+save_fig(fig, "mpc.png")
+write_csv_rows("mpc_summary.csv", ["quantity", "value"], [(k, round(float(v), 3)) for k, v in rows])
+# the full closed-loop trace (was stale, #45)
+write_csv_rows("mpc.csv", ["t_s", "P_frac", "T_fws", "s_cmd", "T_sup", "T_ret", "T_plate_max", "T_ret_hat"],
+               [[f"{x:.4f}" for x in (r.t[k], r.P_frac[k], r.T_fws[k], r.s_cmd[k], r.T_sup[k], r.T_ret[k],
+                                     r.T_plate_max[k], r.T_ret_hat[k])] for k in range(r.t.size)])
+print("wrote", RESULTS)

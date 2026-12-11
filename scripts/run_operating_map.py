@@ -10,7 +10,6 @@ Usage:  python scripts/run_operating_map.py               (about 5 minutes; writ
 
 import csv
 import sys
-from pathlib import Path
 
 import matplotlib
 
@@ -18,12 +17,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import ListedColormap
+from results_io import RESULTS, save_fig, write_csv_dicts
 
 from coldplate_loop import published as pub
 from coldplate_loop.studies import THROTTLE_C, operating_map
-
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 
 P = np.arange(40.0, 201.0, 10.0)          # kW per rack (nominal 121.5; TDP 135, peak 155)
 T = np.arange(18.0, 42.1, 1.0)            # facility water supply [C]
@@ -34,7 +31,7 @@ colours = ["#4caf50", "#a5d6a7", "#b39ddb", "#ffb74d", "#ef6c00", "#c62828", "#9
 TDP, PEAK = pub.LENOVO_GB300["tdp_kW"] * pub.LENOVO_GB300["liquid_fraction"], 155.0 * pub.LENOVO_GB300["liquid_fraction"]
 
 if "--plot-only" in sys.argv:
-    with open(OUT / "operating_map.csv") as fh:
+    with open(RESULTS / "operating_map.csv") as fh:
         saved = [{k: (v if k in ("state", "plate_source") else float(v)) for k, v in r.items()} for r in csv.DictReader(fh)]
 all_rows = []
 fig, axes = plt.subplots(1, 2, figsize=(14, 5.2), sharey=True)
@@ -75,9 +72,6 @@ axes[1].legend(handles, [states[k] for k in used], fontsize=8, loc="lower left",
 fig.suptitle(f"Operating map, 10 racks (star = baseline; throttling at chip >= {THROTTLE_C:g} C, assumed; "
              "faded = beyond Lenovo's peak rack power)", fontsize=10)
 fig.tight_layout()
-fig.savefig(OUT / "operating_map.png", dpi=150)
-with open(OUT / "operating_map.csv", "w", newline="") as fh:
-    w = csv.DictWriter(fh, fieldnames=list(all_rows[0]))
-    w.writeheader()
-    w.writerows(all_rows)
+save_fig(fig, "operating_map.png", dpi=150)
+write_csv_dicts("operating_map.csv", all_rows)
 print("wrote results/operating_map.png and .csv")

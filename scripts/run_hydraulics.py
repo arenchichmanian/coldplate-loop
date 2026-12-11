@@ -3,19 +3,15 @@
 Usage:  python scripts/run_hydraulics.py   (writes figures to results/)
 """
 
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import RESULTS, save_fig
 
 from coldplate_loop import LoopConfig, build_tcs_loop, system_curve
 from coldplate_loop.loop import LPM, rack_flows_Lpm
-
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 
 cases = {
     "direct return": LoopConfig(return_type="direct"),
@@ -51,7 +47,7 @@ ax.set(xlabel="Total flow [L/min]", ylabel="Pressure [kPa]", title="Operating po
 ax.grid(alpha=0.3)
 ax.legend()
 fig.tight_layout()
-fig.savefig(OUT / "pump_system_curve.png", dpi=160)
+save_fig(fig, "pump_system_curve.png")
 
 # --- Figure 2: flow split ---------------------------------------------------
 fig, ax = plt.subplots(figsize=(6.5, 4.2))
@@ -63,5 +59,5 @@ ax.set(xlabel="Rack", ylabel="Flow [L/min]", title="Rack flow split", xticks=x)
 ax.legend()
 ax.grid(axis="y", alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "rack_flow_split.png", dpi=160)
-print("wrote", OUT)
+save_fig(fig, "rack_flow_split.png")
+print("wrote", RESULTS)

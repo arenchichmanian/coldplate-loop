@@ -3,14 +3,12 @@
 Usage:  python scripts/run_studies.py   (writes results/study_*.png and results/study_*.csv; takes a few minutes)
 """
 
-import csv
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import save_fig, write_csv_grouped
 
 from coldplate_loop import published as pub
 from coldplate_loop.studies import (
@@ -27,26 +25,13 @@ from coldplate_loop.studies import (
     required_speed_curve,
 )
 
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 col = lambda rows, k: np.array([r[k] for r in rows])
-
-
-def save_csv(name, rows_by_key, label="plate"):
-    with open(OUT / name, "w", newline="") as f:
-        w = None
-        for key, rows in rows_by_key.items():
-            for r in rows:
-                if w is None:
-                    w = csv.DictWriter(f, fieldnames=[label] + list(r))
-                    w.writeheader()
-                w.writerow({label: key, **{k: round(v, 4) for k, v in r.items()}})
 
 
 # ---- 1. liquid load sweep -----------------------------------------------------
 P = np.arange(40, 141, 20.0)
 load = {p: load_sweep(P, p) for p in PLATES}
-save_csv("study_load.csv", load)
+write_csv_grouped("study_load.csv", load)
 cu, cuw = load[PLATES[0]], load[PLATES[1]]
 fig, (a, b) = plt.subplots(1, 2, figsize=(10, 4.2))
 a.plot(P, col(cu, "T_sup"), label="TCS supply")
@@ -61,12 +46,12 @@ b.text(41, CDU_RATED_POINT_kW + 15, "XDU1350 rated point 1368 kW (4 K approach, 
 b.set(xlabel="Liquid load per rack [kW]", ylabel="Duty [kW]", title="10 racks")
 b.grid(alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "study_load.png", dpi=160)
+save_fig(fig, "study_load.png")
 
 # ---- 2. facility water temperature ----------------------------------------------
 T = np.arange(20, 45, 4.0)
 fws = {p: facility_sweep(T, p) for p in PLATES}
-save_csv("study_facility.csv", fws)
+write_csv_grouped("study_facility.csv", fws)
 variants = {"primary 1200 L/min, UA constant (base)": {}, "primary 1800 L/min": {"fws_flow_Lpm": 1800.0},
             "film h ~ flow^0.4 on both sides": {"UA_exponent": 0.4},
             "primary 1800 L/min and h ~ flow^0.4": {"fws_flow_Lpm": 1800.0, "UA_exponent": 0.4},
@@ -97,15 +82,15 @@ b2.set_ylim(0, 3200)
 b.legend(loc="upper left", fontsize=8)
 b2.legend(loc="lower right", fontsize=8)
 fig.tight_layout()
-fig.savefig(OUT / "study_facility.png", dpi=160)
+save_fig(fig, "study_facility.png")
 
 # ---- 3. pump limits and blocked branch --------------------------------------------
 Ts = np.arange(25, 46, 2.5)
 need = required_speed_curve(Ts)
 caps = [1.0, 0.7, 0.6, 0.5, 0.4]
 ceil = {p: pump_ceiling_sweep(caps, p, T_fws_C=36.0) for p in PLATES}
-save_csv("study_pump.csv", {"required_speed": need}, label="table")
-save_csv("study_pump_ceiling_36C.csv", ceil)
+write_csv_grouped("study_pump.csv", {"required_speed": need}, label="table")
+write_csv_grouped("study_pump_ceiling_36C.csv", ceil)
 base, blk, ib, speed = blocked_branch(4)
 fig, (a, b) = plt.subplots(1, 2, figsize=(10, 4.2))
 a.plot(col(need, "T_supply"), 100 * col(need, "speed"), "o-")
@@ -121,7 +106,7 @@ b.set(xlabel="Rack", ylabel="Flow [L/min]", xticks=x, ylim=(0, 115), title="Bloc
 b.legend(fontsize=8, loc="upper center", ncol=1)
 b.grid(axis="y", alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "study_failure.png", dpi=160)
+save_fig(fig, "study_failure.png")
 
 # ---- summary ---------------------------------------------------------------------
 print("LOAD (Cu plate; flow per Lenovo requirement):")

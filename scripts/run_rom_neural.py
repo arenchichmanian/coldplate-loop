@@ -3,9 +3,7 @@
 Usage:  python scripts/run_rom_neural.py   (~2 min on CPU; writes results/rom_comparison.png, results/rom_comparison.csv)
 """
 
-import csv
 import time
-from pathlib import Path
 
 import matplotlib
 
@@ -13,6 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
+from results_io import RESULTS, save_fig, write_csv_rows
 
 from coldplate_loop.rom import (
     OUTPUT_NAMES,
@@ -27,7 +26,6 @@ from coldplate_loop.scenarios import setup
 from coldplate_loop.transient import Inputs
 
 torch.set_num_threads(4)
-OUT = Path(__file__).resolve().parents[1] / "results"
 cfg, th, st, m = setup(controller="fixed")
 N = cfg.n_racks
 runs = generate_training_data(m, n_runs=12, t_end=2400.0, seed=0)
@@ -68,9 +66,6 @@ for ax, (name, (U, Y, res)) in zip(axes.ravel(), data.items()):
         ax.set_ylim(20, 200)
 fig.suptitle("Bilinear time-delay ROM vs neural-ODE ROM vs full model, held-out cases", fontsize=10)
 fig.tight_layout()
-fig.savefig(OUT / "rom_comparison.png", dpi=160)
-with open(OUT / "rom_comparison.csv", "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["case", "model", "output", "rmse_K", "max_abs_K"])
-    w.writerows(rows)
-print("wrote", OUT)
+save_fig(fig, "rom_comparison.png")
+write_csv_rows("rom_comparison.csv", ["case", "model", "output", "rmse_K", "max_abs_K"], rows)
+print("wrote", RESULTS)

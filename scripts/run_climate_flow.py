@@ -11,23 +11,20 @@ case is shown for the 33 C target for comparison.
 Usage:  python scripts/run_climate_flow.py   (about 3 minutes)
 """
 
-import csv
 from dataclasses import replace
-from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import save_fig, write_csv_dicts
 
 from coldplate_loop.calibration import datasheet_configs
 from coldplate_loop.climate import Plant, annual, synthetic_year
 from coldplate_loop.control import solve_controlled
 from coldplate_loop.studies import bracketed_root
 
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 cfg, th0 = datasheet_configs("Cu_diamond_pin")
 years = [synthetic_year(seed=s) for s in range(20)]
 base = Plant()
@@ -59,10 +56,7 @@ for target, n_ua in ((33.0, 0.5), (45.0, 0.5), (33.0, 0.0)):
               f"trim {row['trim_h']:4.0f} h, total {row['total_MWh']:6.1f} MWh/yr "
               f"(fans {fan:5.1f}, pumps {row['pumps_MWh']:5.1f}, trim {row['trim_MWh']:5.1f})", flush=True)
 
-with open(OUT / "climate_flow_hrazdan.csv", "w", newline="") as fh:
-    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-    w.writeheader()
-    w.writerows(rows)
+write_csv_dicts("climate_flow_hrazdan.csv", rows)
 
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.4))
 for target, n_ua, col in ((33.0, 0.5, "C0"), (45.0, 0.5, "C3"), (33.0, 0.0, "0.55")):
@@ -89,5 +83,5 @@ a2.set(xlabel="Facility water flow [L/min]", ylabel="Electricity [MWh/yr]", ylim
        title="Hrazdan, dry cooler + trim: yearly electricity (star = minimum)")
 a2.legend(fontsize=7, ncol=2)
 fig.tight_layout()
-fig.savefig(OUT / "climate_flow_hrazdan.png", dpi=150)
+save_fig(fig, "climate_flow_hrazdan.png", dpi=150)
 print("wrote results/climate_flow_hrazdan.png and .csv")

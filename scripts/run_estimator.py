@@ -6,15 +6,14 @@ noise on the ROM state is run too, for comparison (issue #46).
 Usage:  python scripts/run_estimator.py   (writes results/estimator.png, results/estimator_summary.csv)
 """
 
-import csv
 from dataclasses import replace
-from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import RESULTS, save_fig, write_csv_rows
 
 from coldplate_loop.control import solve_controlled
 from coldplate_loop.estimator import kalman_filter
@@ -22,7 +21,6 @@ from coldplate_loop.rom import OUTPUT_NAMES, fit_rom, generate_training_data, ra
 from coldplate_loop.scenarios import setup
 from coldplate_loop.transient import LoopTransient, TransientConfig
 
-OUT = Path(__file__).resolve().parents[1] / "results"
 cfg, th, st, m = setup(controller="fixed")
 N = cfg.n_racks
 runs = generate_training_data(m, n_runs=12, t_end=2400.0, seed=0)
@@ -72,9 +70,6 @@ for col, (name, (U, Y, res)) in enumerate(plants.items()):
     b.legend(fontsize=7)
 fig.suptitle("State estimation from supply and return sensors only (bilinear ROM + Kalman filter)", fontsize=10)
 fig.tight_layout()
-fig.savefig(OUT / "estimator.png", dpi=160)
-with open(OUT / "estimator_summary.csv", "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["plant", "estimator", "output", "rmse_K", "bias_K"])
-    w.writerows(rows)
-print("wrote", OUT)
+save_fig(fig, "estimator.png")
+write_csv_rows("estimator_summary.csv", ["plant", "estimator", "output", "rmse_K", "bias_K"], rows)
+print("wrote", RESULTS)

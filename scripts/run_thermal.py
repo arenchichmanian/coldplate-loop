@@ -3,19 +3,16 @@
 Usage:  python scripts/run_thermal.py   (writes results/rack_temperatures.png)
 """
 
-from pathlib import Path
-
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from results_io import RESULTS, save_fig
 
 from coldplate_loop import LoopConfig
 from coldplate_loop.thermal import ThermalConfig, solve_thermal
 
-OUT = Path(__file__).resolve().parents[1] / "results"
-OUT.mkdir(exist_ok=True)
 th = ThermalConfig()
 
 cases = {
@@ -41,5 +38,5 @@ ax.set(xlabel="Rack", ylabel="Chip (case) temperature [°C]", ylim=(60, 90), xti
 ax.legend(fontsize=8)
 ax.grid(axis="y", alpha=0.3)
 fig.tight_layout()
-fig.savefig(OUT / "rack_temperatures.png", dpi=160)
-print("wrote", OUT / "rack_temperatures.png")
+save_fig(fig, "rack_temperatures.png")
+print("wrote", RESULTS / "rack_temperatures.png")
