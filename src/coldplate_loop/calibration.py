@@ -25,7 +25,7 @@ from . import published as pub
 from .components import CurveResistance, Pump
 from .fluids import WATER, coolant
 from .loop import LPM, LoopConfig
-from .thermal import ThermalConfig, eps_counterflow
+from .thermal import ThermalConfig, hx_effectiveness
 
 
 def xdu1350_pump() -> Pump:
@@ -43,8 +43,7 @@ def _approach_K(UA_W_K: float, Q_W: float, T_p_in: float, primary_Lpm: float, se
     """Secondary supply minus primary inlet for a counterflow exchanger (same closed form as thermal.py)."""
     p, s = coolant(WATER, T_p_in + 2.0), coolant(secondary_fluid, T_p_in + 8.0)
     Cp, Cs = p.rho * primary_Lpm * LPM * p.cp, s.rho * secondary_Lpm * LPM * s.cp
-    Cmin, Cmax = min(Cp, Cs), max(Cp, Cs)
-    eps = eps_counterflow(UA_W_K / Cmin, Cmin / Cmax)
+    eps, Cmin, _, _ = hx_effectiveness(Cs, Cp, UA_W_K)
     return Q_W / (eps * Cmin) - Q_W / Cs
 
 

@@ -134,6 +134,23 @@ def hx_UA_W_per_K(th: ThermalConfig, Q_tcs_m3s: float) -> float:
     return th.UA_kW_per_K * 1e3 / r
 
 
+def hx_effectiveness(C_hot: float, C_cold: float, UA_W: float,
+                     c_min_floor: float = 1e-6) -> tuple[float, float, float, float]:
+    """Effectiveness-NTU for a counterflow exchanger.
+
+    Returns (eps, Cmin, Cmax, NTU). Cmin/Cmax are the smaller/larger capacitance
+    rates [W/K]; NTU = UA/Cmin. Below c_min_floor the exchanger is singular
+    (no flow), so eps and NTU are returned as 0 -- this preserves the transient
+    model's no-flow guard, where a tiny Cmin would otherwise give eps ~ 1 and a
+    finite Q_hx that swings T_hx_out by hundreds of kelvin.
+    """
+    Cmin, Cmax = min(C_hot, C_cold), max(C_hot, C_cold)
+    if Cmin <= c_min_floor or Cmax <= 0.0:
+        return 0.0, Cmin, Cmax, 0.0
+    NTU = UA_W / Cmin
+    return eps_counterflow(NTU, Cmin / Cmax), Cmin, Cmax, NTU
+
+
 def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
                   tol: float = 1e-6, max_iter: int = 50) -> ThermalResult:
     N = cfg.n_racks
@@ -160,10 +177,8 @@ def solve_thermal(cfg: LoopConfig, th: ThermalConfig, T_guess: float = 40.0,
         Q_pump = -sol.edge_dp("pump") * Q_tot / th.pump_efficiency   # shaft power ends up in the fluid
         Q_hx = Q_it + Q_pump
 
-        Cmin, Cmax = min(C_tcs, C_f), max(C_tcs, C_f)
         UA = hx_UA_W_per_K(th, Q_tot)
-        NTU = UA / Cmin
-        eps = eps_counterflow(NTU, Cmin / Cmax)
+        eps, Cmin, _, NTU = hx_effectiveness(C_tcs, C_f, UA)
         T_sup = th.T_fws_in + Q_hx / (eps * Cmin) - Q_hx / C_tcs
 
         dT = np.where(no_flow, np.nan, P_live / (m * fl.cp))
