@@ -1,25 +1,25 @@
 quantity,value,unit
-return before step up,39.325,C
-return at end of full-load plateau,55.255,C
-return 95 % settle time after step up,133.0,s
-plate max during full load,60.872,C
-return-PI without flow floor: low-load pump speed,9.726,%
-return-PI without flow floor: plate peak after step up,82.279,C
-C_plate=300 J/K: initial plate heating rate,3.976,K/s
+return before step up,39.348,C
+return at end of full-load plateau,55.275,C
+return 95 % settle time after step up,134.0,s
+plate max during full load,60.887,C
+return-PI without flow floor: low-load pump speed,11.917,%
+return-PI without flow floor: plate peak after step up,78.666,C
+C_plate=300 J/K: initial plate heating rate,3.977,K/s
 C_plate=300 J/K: time to +20 K / +40 K,6.0,s / 19 s
-surviving racks' flow after blockage,90.164,L/min
+surviving racks' flow after blockage,90.79,L/min
 C_plate=1000 J/K: initial plate heating rate,1.371,K/s
 C_plate=1000 J/K: time to +20 K / +40 K,18.0,s / 44 s
-with throttling: rack 4 plate at +300 s,119.691,C
-with throttling: rack 4 stuck coolant at +300 s,116.474,C
+with throttling: rack 4 plate at +300 s,119.693,C
+with throttling: rack 4 stuck coolant at +300 s,116.476,C
 with throttling: rack 4 power at +300 s,12.15,kW
 time for flow to fall below 10 %,11.5,s
 time to +20 K on the hottest plate,14.0,s
-rack coolant max at +60 s,105.152,C
-with throttling: hottest plate at +240 s,113.235,C
-with throttling: hottest rack coolant at +240 s,110.018,C
+rack coolant max at +60 s,105.169,C
+with throttling: hottest plate at +240 s,113.237,C
+with throttling: hottest rack coolant at +240 s,110.02,C
 with throttling: total IT power at +240 s,121.5,kW
-TCS supply before / after,34.198,C -> 45.28 C
-supply 95 % settle time,152.0,s
-pump speed before / after,43.279,% -> 87 %
-return before / after,55.261,C -> 55.53 C
+TCS supply before / after,34.364,C -> 45.56 C
+supply 95 % settle time,142.0,s
+pump speed before / after,43.57,% -> 87 %
+return before / after,55.281,C -> 55.81 C
