@@ -118,8 +118,10 @@ class KalmanFilter:
         """y_meas: values of the measured outputs only, in the order given by `measured`."""
         S = self.H @ self.P @ self.H.T + self.R
         K = self.P @ self.H.T @ np.linalg.inv(S)
-        self.x = self.x + K @ (y_meas - self.H @ self.x)
-        self.P = (np.eye(len(self.x)) - K @ self.H) @ self.P
+        y_meas_pred = y_meas - self.H @ self.x
+        self.x = self.x + K @ y_meas_pred
+        I_KH = np.eye(len(self.x)) - K @ self.H
+        self.P = I_KH @ self.P @ I_KH.T + K @ self.R @ K.T
 
     @property
     def y_hat(self) -> np.ndarray:
@@ -136,10 +138,14 @@ def kalman_filter(rom: LinearROM, U: np.ndarray, Y_true: np.ndarray, measured=(0
     meas = list(measured)
     y_meas = np.full((nt, ny), np.nan)
     y_meas[:, meas] = Y_true[:, meas] + rng.normal(0.0, sigma_meas, (nt, len(meas)))
-    # initial state: the delay vector from the first d measurements, plate initialised from the measured return
+    # initial state: the delay vector from the first d measurements; unmeasured outputs start at the
+    # measured return temperature, or at the first measured output when the return is not measured
     if z0 is None:
         y0 = y_meas[rom.d - 1::-1].copy()
-        y0[:, 2] = y0[:, 1]                           # unmeasured plate: start at the return temperature
+        ref = 1 if 1 in meas else (meas[0] if meas else 0)
+        for j in range(ny):
+            if j not in meas:
+                y0[:, j] = y0[:, ref]
         z0 = y0[: rom.d].reshape(-1)
     kf = KalmanFilter(rom, z0, P0=P0, q_process=q_process, sigma_meas=sigma_meas, measured=meas,
                       disturbance_inputs=disturbance_inputs, q_dist=q_dist, q_unmeasured=q_unmeasured)
