@@ -18,6 +18,8 @@ def test_thermal_config_rejects_impossible_inputs(kw):
 @pytest.mark.parametrize("kw", [
     dict(n_racks=0), dict(n_racks=2.5), dict(return_type="sideways"), dict(main_diameter=0.0),
     dict(hose_length=-1.0), dict(plates_per_rack=0),
+    dict(valve_Kv=[10.0] * 9), dict(valve_Kv=[10.0] * 11), dict(valve_Kv=[10.0, -5.0] + [10.0] * 8),
+    dict(valve_Kv=0.0), dict(valve_Kv=[10.0, "x"] + [10.0] * 8),
 ])
 def test_loop_config_rejects_impossible_inputs(kw):
     with pytest.raises(ValueError):
@@ -28,6 +30,8 @@ def test_defaults_and_zero_load_are_accepted():
     ThermalConfig()
     ThermalConfig(rack_power_kW=0.0)
     LoopConfig()
+    LoopConfig(valve_Kv=5.0)
+    LoopConfig(valve_Kv=[5.0] * 10)
 
 
 def test_coolant_below_its_freezing_point_is_rejected_clearly():
