@@ -93,11 +93,22 @@ class LoopConfig:
             raise ValueError(f"blocked_racks {bad} outside 1..{self.n_racks}")
         if len(set(self.blocked_racks)) >= self.n_racks:
             raise ValueError("all racks are blocked: the loop has no flow path, so there is nothing to solve")
+        if self.valve_Kv is not None:
+            scalar = isinstance(self.valve_Kv, (int, float, np.integer, np.floating)) \
+                and not isinstance(self.valve_Kv, (bool, np.bool_))
+            try:
+                kvs = [float(self.valve_Kv)] if scalar else [float(k) for k in self.valve_Kv]
+            except (TypeError, ValueError):
+                raise ValueError(f"valve_Kv must be a positive number or a sequence of them (got {self.valve_Kv!r})") from None
+            if not scalar and len(kvs) != self.n_racks:
+                raise ValueError(f"valve_Kv has {len(kvs)} entries for {self.n_racks} racks")
+            if any(not np.isfinite(k) or k <= 0 for k in kvs):
+                raise ValueError(f"valve_Kv entries must be positive and finite (got {self.valve_Kv!r})")
 
     def kv(self, i: int) -> float:
         if self.valve_Kv is None:
             return 120.0
-        if isinstance(self.valve_Kv, (int, float)):
+        if isinstance(self.valve_Kv, (int, float, np.integer, np.floating)):
             return float(self.valve_Kv)
         return float(self.valve_Kv[i])
 
