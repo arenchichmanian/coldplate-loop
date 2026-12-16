@@ -299,7 +299,7 @@ affinity laws, reverse-return symmetry, direct-return flow ordering, blocked-bra
 
 ## Thermal
 
-- Thermal (`thermal.py`): rack coolant ΔT = P/(ṁ·cp); adiabatic mixing at the return header; CDU heat exchanger by effectiveness-NTU (counterflow) with pump shaft heat added to the fluid; cold-plate resistance R = R_cond + R_conv,ref·(q/q_ref)^-0.8; chip temperature per rack; fluid properties re-evaluated at the mean loop temperature (hydraulics ⇄ thermal fixed-point iteration, converges in 2–3 passes).
+- Thermal (`thermal.py`): rack coolant ΔT = P/(ṁ·cp); adiabatic mixing at the return header; CDU heat exchanger by effectiveness-NTU (counterflow) with pump shaft heat added to the fluid; cold-plate resistance R = R_cond + R_conv,ref·(q/q_ref)^n referenced to the plate coolant *outlet* temperature; chip temperature per rack; fluid properties re-evaluated at the mean loop temperature (hydraulics ⇄ thermal fixed-point iteration, converges in 2–3 passes).
 
 ### Results with ASSUMED component data (100 kW per rack, facility water 30 °C at 1800 L/min, CDU UA = 170 kW/K)
 
@@ -411,23 +411,23 @@ moved it down from about 300 kW.
 
 ### Correlation-based cold plates
 
-`coldplate.py` is a parallel-microchannel copper plate built from textbook laminar-duct correlations: Shah–London friction factor and Nusselt number for a rectangular duct (uniform-flux boundary condition), channel-wall fin efficiency, base conduction, the published TIM resistance, and assumed inlet/outlet losses (K = 1.5). The two geometric unknowns (channel width = fin thickness, channel height) are calibrated so that in water at the article's 3 L/min the plate reproduces the published 7.6 K/kW and 4.15 kPa exactly (result: 122 channels of 0.31 × 3.04 mm, Re = 275). Only that point is data; the flow dependence is what the correlations say. Entrance effects are neglected (conservative for heat transfer, optimistic for dp). This is **not CFD**: it cannot see maldistribution, pin-fin wakes or hot spots. A 2D CFD check of the pin-fin variant follows below.
+`coldplate.py` is a parallel-microchannel copper plate built from textbook laminar-duct correlations: Shah–London friction factor and Nusselt number for a rectangular duct (uniform-flux boundary condition), channel-wall fin efficiency, base conduction, the published TIM resistance, and assumed inlet/outlet losses (K = 1.5). The two geometric unknowns (channel width = fin thickness, channel height) are calibrated so that in water at the article's 3 L/min the plate reproduces the published dp of 4.15 kPa and comes as close as the geometry allows on R_in (issue #58: with the full 1/(ṁcp) caloric term removed, the implied outlet-referenced 2.8 K/kW sits at the TIM + base floor, so the Cu fit stops at ≈ 8.3 vs 7.6 K/kW — conservative — while CuW still matches both values exactly). Only that point is data; the flow dependence is what the correlations say. Entrance effects are neglected (conservative for heat transfer, optimistic for dp). This is **not CFD**: it cannot see maldistribution, pin-fin wakes or hot spots. A 2D CFD check of the pin-fin variant follows below.
 
 What it changed in the loop model (`datasheet_configs(plate_source="channel")`):
 
 1. **Laminar flow means the plate-to-outlet resistance does not fall with flow.** Nu is constant in fully developed laminar flow, so h and R_conv are flow-independent (fitted exponent 0.00 over 0.5–3 L/min). My earlier R ∝ q^−0.8 was a turbulent-pipe (Dittus–Boelter) scaling and does not apply at Re ≈ 70–275. The flow dependence of chip temperature comes only through the coolant temperature rise, which the loop model already carries.
-2. **The published R is inlet-referenced.** The 7.6 K/kW includes the caloric term 1/(2ṁcp) = 2.4 K/kW at 3 L/min; the loop model references chips to the rack *outlet*, so the right value there is 5.2 K/kW. The earlier configuration double-counted this.
+2. **The published R is inlet-referenced.** The 7.6 K/kW includes the full caloric term 1/(ṁcp) = 4.8 K/kW at 3 L/min; the loop model references chips to the rack *outlet*, so the outlet-referenced value is 2.8 K/kW (issue #58 — an earlier version removed only half the caloric term and referenced chips to the mean coolant temperature, which let the correlation plates predict a chip *below* the coolant outlet and kept the transient model from having the steady state as a fixed point).
 3. **PG25 instead of water** raises R_out by 11 % (lower conductivity) and dp by 33 % (higher viscosity) at the same flow. Plate dp scales ∝ q (laminar), not q^1.8.
 
 Effect on the baseline (10 racks, 121.5 kW, 32 °C facility water; loop temperatures unchanged, rack outlet 55.3 °C):
 
 | Plate description | Hottest chip estimate |
 |---|---|
-| Published R, caloric term separated, film part scaled with q^−0.8 (`plate_source="literature"`, pessimistic) | 60.9 °C (Cu) to 70.7 °C (CuW) |
-| Pin-fin plate, Žukauskas crossflow correlation, calibrated to the same point, in PG25 (`plate_source="pinfin"`; h ∝ Re^0.4, resistance exponent ≈ −0.3; CuW fitted as a conductivity of 139 W/m·K) | 56.1 °C (Cu) to 61.4 °C (CuW) |
-| Laminar microchannel plate calibrated to the same point, in PG25 (`plate_source="channel"`) | 54.5 °C (Cu) to 60.4 °C (CuW) |
+| Published R, caloric term separated, film part scaled with q^−0.8 (`plate_source="literature"`, pessimistic) | 63.0 °C (Cu) to 72.8 °C (CuW) |
+| Laminar microchannel plate calibrated to the same point, in PG25 (`plate_source="channel"`; Cu fit ≈ 9 % conservative on R_in, see above) | 61.6 °C (Cu) to 65.9 °C (CuW) |
+| Pin-fin plate, Žukauskas crossflow correlation, calibrated to the same point, in PG25 (`plate_source="pinfin"`; h ∝ Re^0.4, resistance exponent ≈ −0.25; CuW fitted as a conductivity of 108 W/m·K) | 60.5 °C (Cu) to 65.5 °C (CuW) |
 
-The pin-fin description is the closest to the actual plates and lands between the other two; all three are kept and labelled.
+The literature bound remains the most conservative of the three; all three are kept and labelled, and all put the hottest chip above the rack outlet (issue #58).
 
 ### 2D CFD check of the pin-fin correlation (OpenFOAM)
 

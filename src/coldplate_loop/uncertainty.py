@@ -42,7 +42,7 @@ def sample_parameters(n: int, seed: int = 0) -> list[dict]:
     for _ in range(n):
         R_in = rng.uniform(7.6, 10.4) * 1e-3
         fl = coolant(WATER, 25.0)
-        R_cal = 1.0 / (2 * fl.rho * 3.0 * LPM * fl.cp)
+        R_cal = 1.0 / (fl.rho * 3.0 * LPM * fl.cp)
         out.append(dict(
             fws_flow_Lpm=float(rng.uniform(1000.0, 1800.0)),
             UA_flow_exponent=float(rng.uniform(0.0, 0.5)),

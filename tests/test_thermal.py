@@ -80,7 +80,7 @@ def test_chip_temperature_hand_calc(base):
     i = 0
     q_plate = r.flows_Lpm[i] / cfg.plates_per_rack
     R = th.R_cond + th.R_conv_ref * (q_plate / th.q_ref_Lpm) ** -0.8
-    expected = 0.5 * (r.T_sup + r.T_rack_out[i]) + (100e3 / cfg.plates_per_rack) * R   # mean coolant reference (#43)
+    expected = r.T_rack_out[i] + (100e3 / cfg.plates_per_rack) * R   # outlet coolant reference (#58)
     assert r.T_chip[i] == pytest.approx(expected, rel=1e-12)
 
 
@@ -122,8 +122,8 @@ def test_two_film_UA_equals_the_rating_at_the_rating_flows_and_falls_with_either
 
 
 def test_chip_reference_reproduces_the_lab_measurement():
-    """Issue #43: at the lab condition (1 kW, 3 L/min water) chip minus INLET must equal the published 7.6 K/kW,
-    with the plate resistance referenced to the mean coolant temperature."""
+    """Issue #43/#58: at the lab condition (1 kW, 3 L/min water) chip minus INLET must equal the published
+    7.6 K/kW: the full coolant rise plus the outlet-referenced plate resistance."""
     from coldplate_loop import published as pub
     from coldplate_loop.calibration import datasheet_configs
     from coldplate_loop.fluids import WATER, coolant
@@ -132,6 +132,6 @@ def test_chip_reference_reproduces_the_lab_measurement():
     w = coolant(WATER, 25.0)
     q = pub.COLD_PLATE["design_flow_Lpm"]
     P = 1000.0
-    rise_to_mean = P / (2 * w.rho * q * LPM * w.cp)
+    coolant_rise = P / (w.rho * q * LPM * w.cp)
     R = th.R_cond + th.R_conv_ref * (q / th.q_ref_Lpm) ** th.R_flow_exponent
-    assert (rise_to_mean + P * R) / P * 1e3 == pytest.approx(pub.COLD_PLATE["R_total_K_per_kW"]["Cu_diamond_pin"], rel=1e-6)
+    assert (coolant_rise + P * R) / P * 1e3 == pytest.approx(pub.COLD_PLATE["R_total_K_per_kW"]["Cu_diamond_pin"], rel=1e-6)

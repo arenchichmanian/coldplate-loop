@@ -13,7 +13,7 @@ conservative for heat transfer and optimistic for pressure drop.
 Resistance convention: R_out = (T_wall,max - T_coolant,out) / P, the max wall
 temperature at the channel outlet for uniform flux, so chip = T_out + P R_out
 as in thermal.py. The literature quotes R to the coolant INLET; the two differ
-by the caloric term 1/(2 m cp), which is applied when calibrating.
+by the full caloric term 1/(m cp), which is applied when calibrating.
 
 The two free geometric parameters (channel width = fin thickness, channel
 height) are calibrated so that, with water at the article's design flow, the
@@ -28,7 +28,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import least_squares
+from scipy.optimize import brentq, least_squares
 
 from . import published as pub
 from .fluids import WATER, Fluid, coolant
@@ -55,7 +55,7 @@ def gnielinski(Re: float, Pr: float) -> float:
 def _resistance_terms(R_tim: float, R_base: float, R_conv: float, q_Lpm: float, fl: Fluid) -> dict:
     """The R_tim/R_base/R_conv/R_cal/R_out/R_in block shared by both plate models."""
     m_dot = fl.rho * q_Lpm * LPM
-    R_cal = 1.0 / (2 * m_dot * fl.cp)        # mean coolant rise relative to inlet
+    R_cal = 1.0 / (m_dot * fl.cp)               # coolant temperature rise inlet -> outlet
     R_out = R_tim + R_base + R_conv
     return dict(R_tim=R_tim, R_base=R_base, R_conv=R_conv, R_cal=R_cal,
                 R_out=R_out, R_in=R_out + R_cal)
@@ -135,7 +135,11 @@ class ChannelColdPlate(_PlateModel):
 
 
 def calibrate_to_literature(plate: str = "Cu_diamond_pin", T_water_C: float = 25.0) -> tuple[ChannelColdPlate, dict]:
-    """Fit (w, H) so that, in water at the article's design flow, R_in and dp match the published values."""
+    """Fit (w, H) so that, in water at the article's design flow, R_in and dp match the published values.
+    With the full inlet-to-outlet caloric term 1/(m cp) removed (issue #58) the implied outlet-referenced
+    resistance of the Cu plate (2.8 K/kW) is barely above the TIM + base floor, so the surrogate cannot
+    reach it exactly: the fit is the best compromise (R_in ~8.3 vs 7.6 K/kW, i.e. conservative, dp exact).
+    CuW has enough resistance headroom and still matches both published values."""
     cp = pub.COLD_PLATE
     fl = coolant(WATER, T_water_C)
     q = cp["design_flow_Lpm"]
@@ -146,7 +150,7 @@ def calibrate_to_literature(plate: str = "Cu_diamond_pin", T_water_C: float = 25
         r = p.resistances(q, fl)
         return [r["R_in"] / R_target - 1.0, p.dp(q, fl) / dp_target - 1.0]
 
-    sol = least_squares(resid, x0=[0.3, 3.0], bounds=([0.08, 0.8], [1.5, 8.0]))
+    sol = least_squares(resid, x0=[0.2, 4.0], bounds=([0.08, 0.8], [1.5, 8.0]))
     p = ChannelColdPlate(w=sol.x[0] * 1e-3, H=sol.x[1] * 1e-3, R_tim=cp["TIM_K_per_kW"] * 1e-3)
     r = p.resistances(q, fl)
     return p, dict(residual=sol.fun, R_in_K_per_kW=r["R_in"] * 1e3, dp_kPa=p.dp(q, fl) / 1e3, Re=r["Re"],
@@ -226,11 +230,16 @@ def calibrate_pinfin_to_literature(plate: str = "Cu_diamond_pin", T_water_C: flo
     R_tim = cp["TIM_K_per_kW"] * 1e-3
 
     def fit_D(R_target):
-        f = lambda x: [PinFinColdPlate(D=x[0] * 1e-3, R_tim=R_tim).resistances(q, fl)["R_in"] / R_target - 1.0]
-        return least_squares(f, x0=[0.6], bounds=([0.15], [3.0]))
+        # R_in(D) is non-monotonic (Zukauskas regime changes), so bracket the low-D branch by scanning
+        f = lambda Dmm: PinFinColdPlate(D=Dmm * 1e-3, R_tim=R_tim).resistances(q, fl)["R_in"] / R_target - 1.0
+        xs = np.linspace(0.08, 0.6, 40)
+        fs = [f(x) for x in xs]
+        for i in range(len(xs) - 1):
+            if fs[i] * fs[i + 1] < 0:
+                return brentq(f, xs[i], xs[i + 1], xtol=1e-5)
+        raise RuntimeError("no pin diameter reproduces the published resistance")
 
-    sol = fit_D(cp["R_total_K_per_kW"]["Cu_diamond_pin"] * 1e-3)
-    D = sol.x[0] * 1e-3
+    D = fit_D(cp["R_total_K_per_kW"]["Cu_diamond_pin"] * 1e-3) * 1e-3
     if plate == "Cu_diamond_pin":
         p = PinFinColdPlate(D=D, R_tim=R_tim)
     else:
@@ -239,8 +248,9 @@ def calibrate_pinfin_to_literature(plate: str = "Cu_diamond_pin", T_water_C: flo
         sol = least_squares(g, x0=[200.0], bounds=([20.0], [390.0]))
         p = PinFinColdPlate(D=D, k_fin=sol.x[0], R_tim=R_tim)
     r = p.resistances(q, fl)
-    return p, dict(residual=sol.fun, R_in_K_per_kW=r["R_in"] * 1e3, Re=r["Re"], D_mm=p.D * 1e3, k_fin=p.k_fin,
-                   n_pins=p.n_pins, eta_f=r["eta_f"], h=r["h"])
+    R_target = cp["R_total_K_per_kW"][plate] * 1e-3
+    return p, dict(residual=np.array([r["R_in"] / R_target - 1.0]), R_in_K_per_kW=r["R_in"] * 1e3, Re=r["Re"],
+                   D_mm=p.D * 1e3, k_fin=p.k_fin, n_pins=p.n_pins, eta_f=r["eta_f"], h=r["h"])
 
 
 def plate_power_law(model, fl: Fluid, q_range=(0.5, 3.0)) -> tuple[float, float, float]:

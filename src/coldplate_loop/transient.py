@@ -20,8 +20,9 @@ Equations (rho cp V = C for a fluid volume)
   plate mass:    C_p  dT_pl/dt  = P_i(t) - (T_plate - T_ro) / R_i
   CDU volume:    C_c  dT_cdu/dt = m cp (T_hx_out - T_cdu)
   pump:          ds/dt = (s_target - s) / tau
-with R_i = (R_cp(q_plate) - 1/(2 m_plate cp)) / n_plates: the steady model's mean-referenced plate
-resistance shifted to the rack outlet temperature (issue #43), and T_hx_out from the eps-NTU exchanger applied to the instantaneous
+with R_i = R_cp(q_plate) / n_plates: both the steady model and the rack coolant cell here reference the
+plate resistance to the OUTLET temperature (issue #58), so no caloric correction is needed and the steady
+model is an exact fixed point of the transient one. T_hx_out comes from the eps-NTU exchanger applied to the instantaneous
 inlet temperatures (HX metal mass is lumped into the CDU volume). Node
 temperatures are flow-weighted mixes of the edges arriving at the node.
 
@@ -211,19 +212,16 @@ class LoopTransient:
 
     # ---- physics ------------------------------------------------------------ #
     def plate_R(self, q_rack: np.ndarray) -> np.ndarray:
-        """Plate-to-rack-coolant resistance per rack. The steady model references the plate resistance to
-        the MEAN coolant temperature; the rack coolant here is one well-mixed cell at the OUTLET
-        temperature, which is half a coolant rise warmer. Subtracting the caloric term 1/(2 m cp) per plate
-        keeps the steady model as the transient model's fixed point (issue #43). Below about a quarter of the
-        baseline plate flow that difference would shrink to zero or below (the caloric term grows as 1/q, the
-        film only as q^-0.8), so it is bounded below by a quarter of the forced-convection value: an ASSUMED
-        placeholder for the weak coupling between a plate and nearly stagnant coolant (blocked rack, pump trip)."""
+        """Plate-to-rack-coolant resistance per rack. The steady model and this rack coolant cell (a
+        well-mixed volume at the OUTLET temperature) share the same outlet reference (issue #58), so the
+        steady model's R_cp applies directly. Below about a percent of the baseline plate flow the film
+        term would diverge as q^-0.8, so it is evaluated at a small floor: an ASSUMED placeholder for the
+        weak coupling between a plate and nearly stagnant coolant (blocked rack, pump trip)."""
         th = self.th
         q_plate = np.abs(q_rack) / LPM / self.cfg.plates_per_rack
         q_eff = np.maximum(q_plate, self.tr.q_min_frac * th.q_ref_Lpm)
         R_cp = th.R_cond + th.R_conv_ref * (q_eff / th.q_ref_Lpm) ** th.R_flow_exponent
-        R_cal = 1.0 / (2.0 * self.rho_cp * q_eff * LPM)
-        return np.maximum(R_cp - R_cal, 0.25 * R_cp) / self.cfg.plates_per_rack
+        return R_cp / self.cfg.plates_per_rack
 
     def throttle_factor(self, T_pl: np.ndarray) -> np.ndarray:
         """1 below T_throttle, P_min_frac above T_shutdown, linear in between (a smooth stand-in for
