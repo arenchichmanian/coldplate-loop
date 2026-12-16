@@ -30,6 +30,12 @@ from scipy.optimize import root
 
 from .fluids import Fluid
 
+# Solver units: the unknown vector x holds pressures in kPa and flows in L/s, and each residual
+# component comes out in the matching unit (kPa for edge laws, L/s for mass balances), so MINPACK
+# sees O(1) numbers. SI values are recovered with these factors.
+PA_PER_KPA = 1e3       # Pa per kPa of solver pressure
+M3S_PER_LS = 1e-3      # m3/s per L/s of solver flow
+
 
 class _WarmStartCache:
     """Last converged solution of each network layout (same nodes, edges, closed edges, fixed-flow edges).
@@ -151,6 +157,26 @@ class Network:
             seen.setdefault(e.n_to)
         return list(seen)
 
+    @staticmethod
+    def _mass_balance(edges: list[Edge], node_idx: dict[str, int], Q: np.ndarray) -> np.ndarray:
+        """Nodal flow residuals in L/s: sum(Q_in) - sum(Q_out) at each non-reference node."""
+        r = np.zeros(len(node_idx))
+        for k, e in enumerate(edges):
+            if e.n_from in node_idx:
+                r[node_idx[e.n_from]] -= Q[k] / M3S_PER_LS
+            if e.n_to in node_idx:
+                r[node_idx[e.n_to]] += Q[k] / M3S_PER_LS
+        return r
+
+    def _edge_law(self, e: Edge, p: dict[str, float], Qk: float, fixed_flow: dict[str, float]) -> float:
+        """One edge equation in kPa (L/s for the algebraic constraints):
+        closed edge Q = 0; fixed-flow edge Q = Q_set; otherwise p_from - p_to - dp_e(Q) = 0."""
+        if e.closed:
+            return Qk / M3S_PER_LS
+        if e.name in fixed_flow:
+            return (Qk - fixed_flow[e.name]) / M3S_PER_LS
+        return (p[e.n_from] - p[e.n_to] - e.element.dp(Qk, self.fluid)) / PA_PER_KPA
+
     def solve(self, fixed_flow: dict[str, float] | None = None,
               Q_guess: dict[str, float] | float = 1e-3, warm: bool = True) -> Solution:
         fixed_flow = fixed_flow or {}
@@ -165,31 +191,21 @@ class Network:
         def unpack(x):
             p = {self.ref_node: self.ref_pressure}
             for n, i in node_idx.items():
-                p[n] = x[i] * 1e3              # kPa -> Pa
-            Q = x[n_p:] * 1e-3                 # L/s -> m3/s
+                p[n] = x[i] * PA_PER_KPA          # kPa -> Pa
+            Q = x[n_p:] * M3S_PER_LS               # L/s -> m3/s
             return p, Q
 
         def residual(x):
             p, Q = unpack(x)
-            r = np.zeros(n_p + n_q)
-            for k, e in enumerate(edges):
-                if e.n_from in node_idx:
-                    r[node_idx[e.n_from]] -= Q[k] * 1e3
-                if e.n_to in node_idx:
-                    r[node_idx[e.n_to]] += Q[k] * 1e3
-                if e.closed:
-                    r[n_p + k] = Q[k] * 1e3
-                elif e.name in fixed_flow:
-                    r[n_p + k] = (Q[k] - fixed_flow[e.name]) * 1e3
-                else:
-                    dp = e.element.dp(Q[k], self.fluid)
-                    r[n_p + k] = (p[e.n_from] - p[e.n_to] - dp) * 1e-3
+            r = np.empty(n_p + n_q)
+            r[:n_p] = self._mass_balance(edges, node_idx, Q)
+            r[n_p:] = [self._edge_law(e, p, Q[k], fixed_flow) for k, e in enumerate(edges)]
             return r
 
         x_cold = np.zeros(n_p + n_q)
         for k, e in enumerate(edges):
             g = Q_guess.get(e.name, 1e-3) if isinstance(Q_guess, dict) else Q_guess
-            x_cold[n_p + k] = 0.0 if e.closed else g * 1e3
+            x_cold[n_p + k] = 0.0 if e.closed else g / M3S_PER_LS
         layout = (tuple(free_nodes), tuple((e.name, e.n_from, e.n_to, e.closed) for e in edges),
                   tuple(sorted(fixed_flow)))
         use_warm = warm and _LAST_X.enabled
