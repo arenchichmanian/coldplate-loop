@@ -127,10 +127,10 @@ def datasheet_configs(plate: str = "Cu_diamond_pin", n_racks: int = 10, return_t
         model, _ = calibrate_pinfin_to_literature(plate)
         R_cond, R_conv, exponent = plate_power_law(model, coolant(T_C=T_fluid_C))
     elif plate_source == "literature":
-        # Published R is surface-to-INLET at 3 L/min of water; remove its caloric part 1/(2 m cp) to get the
-        # mean-referenced resistance thermal.py uses (issue #43). That part then scales with 1/q, the film with q^-0.8.
+        # Published R is surface-to-INLET at 3 L/min of water; remove its full caloric part 1/(m cp) to get the
+        # outlet-referenced resistance thermal.py uses (issue #58). That part then scales with 1/q via dT, the film with q^-0.8.
         w = coolant(WATER, 25.0)
-        R_cal_ref = 1.0 / (2.0 * w.rho * cp["design_flow_Lpm"] * LPM * w.cp)
+        R_cal_ref = 1.0 / (w.rho * cp["design_flow_Lpm"] * LPM * w.cp)
         R_cond = cp["TIM_K_per_kW"] * 1e-3
         R_conv, exponent = cp["R_total_K_per_kW"][plate] * 1e-3 - R_cond - R_cal_ref, -0.8
     else:

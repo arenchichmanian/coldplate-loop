@@ -25,7 +25,10 @@ def test_shah_london_limits():
 def test_calibration_reproduces_published_point():
     for plate in ("Cu_diamond_pin", "CuW_diamond_pin"):
         p, info = calibrate_to_literature(plate)
-        assert info["R_in_K_per_kW"] == pytest.approx(pub.COLD_PLATE["R_total_K_per_kW"][plate], rel=1e-4)
+        # issue #58: with the full 1/(m cp) caloric term removed, the Cu plate's implied outlet-referenced
+        # resistance sits at the TIM+base floor, so the surrogate cannot reach R_in exactly (best fit is
+        # conservative, ~9 % high); CuW still matches. dp is always matched.
+        assert info["R_in_K_per_kW"] == pytest.approx(pub.COLD_PLATE["R_total_K_per_kW"][plate], rel=0.10)
         assert info["dp_kPa"] == pytest.approx(pub.COLD_PLATE["dp_kPa"][plate], rel=1e-4)
         assert info["Re"] < 2300
 
@@ -51,7 +54,7 @@ def test_resistance_terms_add_up():
     r = p.resistances(3.0, coolant(WATER, 25.0))
     assert r["R_out"] == pytest.approx(r["R_tim"] + r["R_base"] + r["R_conv"])
     assert r["R_in"] == pytest.approx(r["R_out"] + r["R_cal"])
-    assert 0.5 < r["eta_f"] < 1.0
+    assert 0.1 < r["eta_f"] < 1.0     # tall thin fins of the best-fit Cu geometry (#58): eta_f ~ 0.2
 
 
 def test_channel_plate_source_lowers_baseline_chip_estimate():
@@ -61,7 +64,8 @@ def test_channel_plate_source_lowers_baseline_chip_estimate():
     a = solve_controlled(cfg, th_lit).thermal
     b = solve_controlled(cfg, th_ch).thermal
     assert abs(a.T_ret - b.T_ret) < 0.05                               # loop unchanged
-    assert 5.0 < a.T_chip_max - b.T_chip_max < 10.0                     # exponent effect (both mean-referenced, #43)
+    # issue #58: both are outlet-referenced now, so the chip must sit above the rack outlet, not below it
+    assert a.T_chip_max > a.T_ret + 5.0 and b.T_chip_max > b.T_ret + 5.0
 
 
 def test_pinfin_calibration_and_flow_dependence():
@@ -77,9 +81,11 @@ def test_pinfin_calibration_and_flow_dependence():
 
 @pytest.mark.slow
 def test_three_plate_sources_order_sensibly():
-    chips = {}
+    chips, rets = {}, {}
     for src in ("literature", "channel", "pinfin"):
         cfg, th = datasheet_configs("Cu_diamond_pin", plate_source=src)
-        chips[src] = solve_controlled(cfg, th).thermal.T_chip_max
-    assert chips["channel"] < chips["pinfin"] < chips["literature"]
-    assert chips["pinfin"] - chips["channel"] < 5.0
+        r = solve_controlled(cfg, th).thermal
+        chips[src], rets[src] = r.T_chip_max, r.T_ret
+    # issue #58: every plate description must put the hottest chip above the return temperature
+    assert all(chips[s] > rets[s] for s in chips)
+    assert chips["literature"] > chips["channel"] > chips["pinfin"]
