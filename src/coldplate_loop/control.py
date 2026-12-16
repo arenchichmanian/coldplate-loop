@@ -86,27 +86,37 @@ def speed_for_total_flow(cfg: LoopConfig, target_Lpm: float, speed_max: float = 
 
 
 def speed_for_rack_flow(cfg: LoopConfig, q_rack_Lpm: float, speed_max: float = 1.0,
-                        tol: float = 1e-4) -> tuple[float, bool]:
+                        tol: float = 1e-4, max_iter: int = 20) -> tuple[float, bool]:
     """Pump speed at which the WORST live rack receives q_rack_Lpm (issue #41).
 
     Lenovo's requirement is per rack, so header imbalance or a throttled balancing valve must be made up by
     raising the total flow, not averaged away. Starts from n_live x q and scales the total by
     q / (lowest live rack flow) until the lowest rack is within tol (rack flows are close to proportional to
-    the total, so this takes two or three network solves). Returns (speed, feasible).
+    the total, so this takes two or three network solves; max_iter is only a safety cap, and hitting it
+    without meeting tol raises a ConvergenceWarning). Returns (speed, feasible).
     """
     live = [i for i in range(1, cfg.n_racks + 1) if i not in set(cfg.blocked_racks)]
     if not live or q_rack_Lpm <= 0.0:
         return speed_for_total_flow(cfg, 0.0, speed_max)
     target = len(live) * q_rack_Lpm
-    for _ in range(8):
+    converged = False
+    worst = float("nan")
+    for _ in range(max_iter):
         Q = target * LPM
         sol = build_tcs_loop(cfg).solve(fixed_flow={"pump": Q}, Q_guess=Q / cfg.n_racks)
         if not sol.converged:
             raise RuntimeError(f"hydraulic network solve did not converge at {target:.0f} L/min")
         worst = min(sol.flow_Lpm(f"rack{i}") for i in live)
         if worst >= q_rack_Lpm * (1.0 - tol):
+            converged = True
             break
+        if worst <= 0.0:
+            break                                     # a live rack gets no flow at any total: cannot converge
         target *= q_rack_Lpm / worst
+    if not converged:
+        warnings.warn(f"speed_for_rack_flow did not converge in {max_iter} iterations "
+                      f"(worst rack {worst:.3f} L/min vs required {q_rack_Lpm:.3f}); speed may fall short",
+                      ConvergenceWarning, stacklevel=2)
     return speed_for_total_flow(cfg, target, speed_max)
 
 
