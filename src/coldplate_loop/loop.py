@@ -168,6 +168,7 @@ def build_tcs_loop(cfg: LoopConfig) -> Network:
             net.add(f"R{i}-R{i + 1}", f"R{i}", f"R{i + 1}", seg(f"return seg {i}"))
         net.add(f"R{N}-R0", f"R{N}", "R0", Series("return to CDU", [
             Pipe("return seg", cfg.main_segment_length, cfg.main_diameter, cfg.main_roughness),
+            MinorLoss("tee", cfg.tee_K, cfg.main_diameter),
             Pipe("CDU return pipe", cfg.cdu_pipe_length, cfg.main_diameter, cfg.main_roughness)]))
 
     for i in range(1, N + 1):
@@ -188,5 +189,8 @@ def system_curve(net: Network, Q_Lpm) -> np.ndarray:
     out = []
     for q in np.atleast_1d(Q_Lpm):
         s = net.solve(fixed_flow={"pump": float(q) * LPM}, Q_guess=float(q) * LPM / max(len(net.edges), 1) * 2)
+        if not s.converged:
+            raise RuntimeError(f"system_curve: solve did not converge at Q={float(q):.3f} L/min "
+                               f"(residual {s.residual_norm:.3g}, {s.message})")
         out.append(-s.edge_dp("pump"))
     return np.array(out)
