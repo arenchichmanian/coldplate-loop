@@ -230,7 +230,10 @@ def run(Re: float, refine: float = 1.0) -> dict:
 def collect(case: Path, Re: float, refine: float) -> dict:
     """Read a finished case: bulk outlet temperature -> Nu, inlet pressure -> dp per row."""
     U_in = Re * NU / D * (S - D) / S
-    flow_t = sorted((d for d in case.iterdir() if re.fullmatch(r"\d+", d.name)), key=lambda d: int(d.name))[-2]
+    flow_t = max(
+        (d for d in case.iterdir() if re.fullmatch(r"\d+", d.name) and (d / "p").exists()),
+        key=lambda d: int(d.name),
+    )
     last = max((d for d in case.iterdir() if re.fullmatch(r"\d+", d.name)), key=lambda d: int(d.name))
     phi = patch_values(last / "phi", "outlet")
     T_out = patch_values(last / "T", "outlet")
